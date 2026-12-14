@@ -1550,8 +1550,8 @@
         <span class="reservoir-source">${source}</span>
         <div class="reservoir-actions">
           ${r.hasLocation
-            ? `<button type="button" class="reservoir-action" data-reservoir-locate="${escapeHtml(r.id)}" aria-label="Locate ${escapeHtml(r.name)} on the map">Locate on map</button>`
-            : `<span class="reservoir-no-loc">Location not listed</span>`}
+        ? `<button type="button" class="reservoir-action" data-reservoir-locate="${escapeHtml(r.id)}" aria-label="Locate ${escapeHtml(r.name)} on the map">Locate on map</button>`
+        : `<span class="reservoir-no-loc">Location not listed</span>`}
           ${r.url ? `<a class="reservoir-action" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">Official page ↗</a>` : ""}
         </div>
       </div>
@@ -2708,6 +2708,7 @@
       ["line-color", HYDRO_MAP.waterway],
       ["line-opacity", 1],
     ]);
+    initRiverFlowLayers(map, layers);
     paintLayers("landuse_residential", [
       ["fill-color", HYDRO_MAP.residential],
       ["fill-opacity", 0.55],
@@ -3037,26 +3038,39 @@
       updateUserLocation();
       applyFloodFxVisibility();
       startFloodFx();
+      startRiverFlowFx();
       updateRainFx();
 
+      state.map.on("move", syncRainOverlayOnMap);
+      state.map.on("zoom", syncRainOverlayOnMap);
+      state.map.on("render", syncRainOverlayOnMap);
+
       state.map.on("click", (event) => {
+        const hitBox = [
+          [event.point.x - 8, event.point.y - 8],
+          [event.point.x + 8, event.point.y + 8],
+        ];
         // queryRenderedFeatures throws when a named layer is missing (e.g. during
         // a basemap swap), so only query layers that currently exist.
-        if (state.map.getLayer("station-circles")) {
-          const stationHits = state.map.queryRenderedFeatures(event.point, {
-            layers: ["station-circles"],
-          });
-          if (!stationHits.length) {
-            state.popup?.remove();
-          }
+        const stationHits = state.map.getLayer("station-circles")
+          ? state.map.queryRenderedFeatures(hitBox, { layers: ["station-circles"] })
+          : [];
+        const reservoirHits = state.map.getLayer("reservoir-core")
+          ? state.map.queryRenderedFeatures(hitBox, { layers: ["reservoir-core"] })
+          : [];
+
+        if (stationHits.length) {
+          const id = stationHits[0]?.properties?.id;
+          if (id) selectStation(id, { fromMap: true, fly: false, openPopup: true });
+        } else {
+          state.popup?.remove();
         }
-        if (state.map.getLayer("reservoir-core")) {
-          const reservoirHits = state.map.queryRenderedFeatures(event.point, {
-            layers: ["reservoir-core"],
-          });
-          if (!reservoirHits.length) {
-            state.reservoirPopup?.remove();
-          }
+
+        if (reservoirHits.length) {
+          const id = reservoirHits[0]?.properties?.id;
+          if (id) focusReservoir(id);
+        } else {
+          state.reservoirPopup?.remove();
         }
       });
 
@@ -3460,6 +3474,86 @@
     state.floodFxLastTick = 0;
   }
 
+  let riverFlowFrame = null;
+  let riverFlowLastTick = 0;
+  let riverFlowStep = 0;
+  const RIVER_FLOW_DASHES = [
+    [0, 1.5, 2, 1.5],
+    [0.5, 1.5, 2, 1],
+    [1, 1.5, 2, 0.5],
+    [1.5, 1.5, 2, 0],
+    [0, 0.5, 1.5, 3],
+    [0, 1, 1.5, 2.5],
+  ];
+
+  function initRiverFlowLayers(map, layers) {
+    if (!map || !Array.isArray(layers)) return;
+    const riverPattern = /waterway|river|stream|canal|drain/i;
+    layers.forEach((layer) => {
+      if (layer.type !== "line" || !layer.id) return;
+      if (layer.id.startsWith("waterway-flow-")) return;
+      const srcLayer = String(layer["source-layer"] || "");
+      if (!riverPattern.test(layer.id) && !riverPattern.test(srcLayer)) return;
+      const flowId = `waterway-flow-${layer.id}`;
+      if (map.getLayer(flowId)) return;
+      try {
+        const def = {
+          id: flowId,
+          type: "line",
+          source: layer.source,
+          "source-layer": layer["source-layer"],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#93c5fd",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.0, 12, 2.2],
+            "line-opacity": 0.45,
+            "line-dasharray": RIVER_FLOW_DASHES[0],
+          },
+        };
+        if (layer.filter) def.filter = layer.filter;
+        map.addLayer(def, layer.id);
+        map.moveLayer(layer.id, flowId);
+      } catch (_err) {
+        // Ignore if style layer cannot be cloned
+      }
+    });
+  }
+
+  function stopRiverFlowFx() {
+    if (riverFlowFrame) window.cancelAnimationFrame(riverFlowFrame);
+    riverFlowFrame = null;
+    riverFlowLastTick = 0;
+  }
+
+  function startRiverFlowFx() {
+    if (!state.map || !state.mapReady || document.hidden) return;
+    if (prefersReducedMotion()) {
+      stopRiverFlowFx();
+      return;
+    }
+    if (riverFlowFrame) return;
+
+    const tick = (now) => {
+      if (!state.map || !state.mapReady || document.hidden || prefersReducedMotion()) {
+        riverFlowFrame = null;
+        return;
+      }
+      riverFlowFrame = window.requestAnimationFrame(tick);
+      if (now - riverFlowLastTick < 90) return;
+      riverFlowLastTick = now;
+
+      riverFlowStep = (riverFlowStep + 1) % RIVER_FLOW_DASHES.length;
+      const dash = RIVER_FLOW_DASHES[riverFlowStep];
+      const layers = state.map.getStyle()?.layers || [];
+      for (const layer of layers) {
+        if (layer.id && layer.id.startsWith("waterway-flow-")) {
+          state.map.setPaintProperty(layer.id, "line-dasharray", dash);
+        }
+      }
+    };
+    riverFlowFrame = window.requestAnimationFrame(tick);
+  }
+
   function startFloodFx() {
     if (!state.map || !state.mapReady || !state.fx.flood || document.hidden) return;
     applyFloodFxVisibility();
@@ -3579,48 +3673,279 @@
     };
   }
 
-  function drawRainFx(dt) {
+  const rainStormState = new Map();
+
+  function getStormState(stationId) {
+    let entry = rainStormState.get(stationId);
+    if (!entry) {
+      entry = {
+        phase: Math.random() * Math.PI * 2,
+        nextFlashAt: 1.2 + Math.random() * 4.5,
+        flashElapsed: 0,
+        flashDuration: 0.22,
+        flashing: false,
+        boltSeed: Math.random(),
+        drops: [],
+      };
+      rainStormState.set(stationId, entry);
+    }
+    return entry;
+  }
+
+  function drawLayeredCloud(ctx, x, y, scale, heavy, flashAlpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+
+    // Atmospheric under-glow during lightning
+    if (flashAlpha > 0.01) {
+      const glow = ctx.createRadialGradient(0, 4, 3, 0, 4, 52);
+      glow.addColorStop(0, `rgba(186, 230, 253, ${0.34 * flashAlpha})`);
+      glow.addColorStop(0.5, `rgba(125, 211, 252, ${0.14 * flashAlpha})`);
+      glow.addColorStop(1, "rgba(125, 211, 252, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 4, 52, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft ground/terrain drop shadow
+    ctx.shadowColor = heavy ? "rgba(10, 15, 28, 0.38)" : "rgba(15, 23, 42, 0.2)";
+    ctx.shadowBlur = heavy ? 14 : 9;
+    ctx.shadowOffsetY = 5;
+
+    // Volumetric 3D-shaded cloud lobes (no cartoon outlines)
+    const lobes = [
+      { cx: -16, cy: 2, rx: 14, ry: 9.5, top: 0.75 },
+      { cx: 16, cy: 2.5, rx: 13.5, ry: 9, top: 0.7 },
+      { cx: -4, cy: -4, rx: 16, ry: 12, top: 1.0 },
+      { cx: 7, cy: -1.5, rx: 14, ry: 10.5, top: 0.88 },
+    ];
+
+    for (const lobe of lobes) {
+      ctx.save();
+      ctx.translate(lobe.cx, lobe.cy);
+      ctx.scale(1, lobe.ry / lobe.rx);
+      const r = lobe.rx;
+      const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.35, r * 0.1, 0, r * 0.15, r * 1.15);
+
+      if (heavy) {
+        const lum = Math.round(148 + flashAlpha * 65 * lobe.top);
+        grad.addColorStop(0, `rgba(${lum}, ${lum + 14}, ${Math.min(255, lum + 32)}, 0.66)`);
+        grad.addColorStop(0.5, "rgba(71, 85, 105, 0.68)");
+        grad.addColorStop(1, "rgba(24, 33, 48, 0.74)");
+      } else {
+        const lum = Math.round(236 + flashAlpha * 18);
+        grad.addColorStop(0, `rgba(${lum}, ${Math.min(255, lum + 6)}, 250, 0.56)`);
+        grad.addColorStop(0.55, "rgba(148, 163, 184, 0.48)");
+        grad.addColorStop(1, "rgba(82, 98, 120, 0.52)");
+      }
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Reset shadow for subtle underbelly ambient occlusion
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    const aoGrad = ctx.createLinearGradient(0, 2, 0, 12);
+    aoGrad.addColorStop(0, "rgba(15, 23, 42, 0)");
+    aoGrad.addColorStop(1, heavy ? "rgba(15, 23, 42, 0.32)" : "rgba(51, 65, 85, 0.16)");
+    ctx.fillStyle = aoGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 26, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawLightningBolt(ctx, x, y, scale, seed, alpha, heavy) {
+    if (alpha <= 0.02) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+
+    const offsetX = (seed - 0.5) * 14;
+    const len = heavy ? 34 : 25;
+    const p1x = offsetX - 3.5;
+    const p1y = 6 + len * 0.34;
+    const p2x = offsetX + 2.5;
+    const p2y = 6 + len * 0.41;
+    const p3x = offsetX - 3;
+    const p3y = 6 + len * 0.76;
+    const p4x = offsetX + 1;
+    const p4y = 6 + len;
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.shadowColor = `rgba(125, 211, 252, ${0.85 * alpha})`;
+    ctx.shadowBlur = heavy ? 9 : 5;
+    ctx.strokeStyle = `rgba(224, 242, 254, ${0.9 * alpha})`;
+    ctx.lineWidth = heavy ? 1.35 : 1.0;
+
+    ctx.beginPath();
+    ctx.moveTo(offsetX, 6);
+    ctx.lineTo(p1x, p1y);
+    ctx.lineTo(p2x, p2y);
+    ctx.lineTo(p3x, p3y);
+    ctx.lineTo(p4x, p4y);
+    ctx.stroke();
+
+    // Subtle micro-branch for realism
+    if (heavy) {
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(p2x, p2y);
+      ctx.lineTo(p2x + 5.5, p2y + len * 0.24);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawStationRain(ctx, x, y, scale, mm, storm, dt, animate) {
+    const heavy = mm >= 15;
+    const targetDrops = heavy ? 14 : 7;
+    const curtainWidth = 44 * scale;
+    const curtainHeight = (heavy ? 54 : 38) * scale;
+
+    while (storm.drops.length < targetDrops) {
+      storm.drops.push({
+        ox: (Math.random() - 0.5) * curtainWidth,
+        oy: Math.random() * curtainHeight,
+        speed: 0.8 + Math.random() * 0.5,
+        len: (heavy ? 8 : 6) + Math.random() * 5,
+        alpha: 0.45 + Math.random() * 0.45,
+      });
+    }
+    if (storm.drops.length > targetDrops) storm.drops.length = targetDrops;
+
+    const baseSpeed = (heavy ? 120 : 82) * scale;
+    const baseAlpha = heavy ? 0.42 : 0.28;
+    const slant = 0.16;
+
+    ctx.lineCap = "round";
+    ctx.lineWidth = heavy ? 1.15 : 0.9;
+
+    for (const drop of storm.drops) {
+      if (animate) {
+        drop.oy += baseSpeed * drop.speed * dt;
+        drop.ox += baseSpeed * drop.speed * slant * dt;
+        if (drop.oy > curtainHeight) {
+          drop.oy = 0;
+          drop.ox = (Math.random() - 0.5) * curtainWidth;
+        }
+      }
+      const px = x + drop.ox;
+      const py = y + 8 * scale + drop.oy;
+      const fade = 1 - clamp(drop.oy / curtainHeight, 0, 1) * 0.55;
+      const alpha = clamp(baseAlpha * drop.alpha * fade, 0.06, 0.55);
+
+      ctx.strokeStyle = heavy
+        ? `rgba(125, 211, 252, ${alpha})`
+        : `rgba(186, 230, 253, ${alpha})`;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - drop.len * slant, py - drop.len);
+      ctx.stroke();
+    }
+  }
+
+  function getValidLngLat(item) {
+    if (!item || typeof item !== "object") return null;
+    let rawLng = item.lng ?? item.lon ?? item.longitude ?? item.x;
+    let rawLat = item.lat ?? item.latitude ?? item.y;
+
+    if ((rawLng === undefined || rawLat === undefined) && Array.isArray(item.coordinates) && item.coordinates.length >= 2) {
+      rawLng = rawLng ?? item.coordinates[0];
+      rawLat = rawLat ?? item.coordinates[1];
+    } else if ((rawLng === undefined || rawLat === undefined) && item.location && typeof item.location === "object") {
+      rawLng = rawLng ?? item.location.lng ?? item.location.lon ?? item.location.longitude;
+      rawLat = rawLat ?? item.location.lat ?? item.location.latitude;
+    }
+
+    const lng = Number(rawLng);
+    const lat = Number(rawLat);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+    if (lng < -180 || lng > 180 || lat < -90 || lat > 90) return null;
+    return [lng, lat];
+  }
+
+  function drawRainFx(dt, animate = true) {
     if (!syncRainCanvas()) return;
     const ctx = state.rainFxCtx;
     if (!ctx) return;
     const { width, height } = state.rainFxSize;
     ctx.clearRect(0, 0, width, height);
 
-    const mm = state.rainFxMm;
-    const particles = state.rainFxParticles;
-    const target = state.rainFxCount;
-    while (particles.length < target) particles.push(makeRainParticle(true));
-    if (particles.length > target) particles.length = target;
+    if (!state.map || !state.mapReady || !state.fx.rain) return;
 
-    const speed = 380 + Math.min(mm, 30) * 22;
-    const lenBase = 9 + Math.min(mm, 30) * 0.8;
-    const alphaBase = 0.18 + Math.min(mm / 20, 1) * 0.34;
-    const slant = 0.16;
+    const zoom = typeof state.map.getZoom === "function" ? state.map.getZoom() : 7.5;
+    const zoomScale = clamp(0.68 + (zoom - 6.5) * 0.11, 0.62, 1.15);
+    const margin = 100;
 
-    ctx.lineCap = "round";
-    for (const particle of particles) {
-      const velocity = speed * particle.speed;
-      particle.y += velocity * dt;
-      particle.x += velocity * slant * dt;
-      const length = lenBase * particle.length;
+    getVisibleStations().forEach((station) => {
+      const mm = rain24For(station);
+      if (mm === null || mm <= RAIN_FX_MIN_MM) return;
 
-      if (particle.y - length > height + 20) {
-        particle.y = -length - Math.random() * 40;
-        particle.x = Math.random() * (width + 80) - 40;
-      } else if (particle.x > width + 30) {
-        particle.x = -20;
+      const lngLat = getValidLngLat(station);
+      if (!lngLat) return;
+
+      const projected = state.map.project(lngLat);
+      if (
+        !projected ||
+        projected.x < -margin ||
+        projected.x > width + margin ||
+        projected.y < -margin ||
+        projected.y > height + margin
+      ) {
+        return;
       }
 
-      const alpha = clamp(alphaBase * particle.alpha, 0.05, 0.8);
-      ctx.strokeStyle = particle.pale
-        ? `rgba(224, 242, 254, ${alpha})`
-        : `rgba(125, 211, 252, ${alpha})`;
-      ctx.lineWidth = particle.width;
-      ctx.beginPath();
-      ctx.moveTo(particle.x, particle.y);
-      ctx.lineTo(particle.x - length * slant, particle.y - length);
-      ctx.stroke();
-    }
+      const heavy = mm >= 15;
+      const storm = getStormState(station.id);
+
+      if (animate) {
+        storm.phase += dt * (heavy ? 1.8 : 1.1);
+        if (storm.flashing) {
+          storm.flashElapsed += dt;
+          if (storm.flashElapsed >= storm.flashDuration) {
+            storm.flashing = false;
+            storm.flashElapsed = 0;
+            storm.nextFlashAt = heavy ? 1.4 + Math.random() * 3.2 : 4.0 + Math.random() * 7.5;
+          }
+        } else {
+          storm.nextFlashAt -= dt;
+          if (storm.nextFlashAt <= 0) {
+            storm.flashing = true;
+            storm.flashElapsed = 0;
+            storm.flashDuration = heavy ? 0.24 : 0.16;
+            storm.boltSeed = Math.random();
+          }
+        }
+      }
+
+      const bobY = animate ? Math.sin(storm.phase) * 1.6 : 0;
+      const cloudX = projected.x;
+      const cloudY = projected.y - 30 * zoomScale + bobY;
+
+      let flashAlpha = 0;
+      if (animate && storm.flashing) {
+        const progress = storm.flashElapsed / storm.flashDuration;
+        flashAlpha = Math.sin(progress * Math.PI);
+      }
+
+      drawStationRain(ctx, cloudX, cloudY, zoomScale, mm, storm, dt, animate);
+      drawLayeredCloud(ctx, cloudX, cloudY, zoomScale, heavy, flashAlpha);
+      if (flashAlpha > 0.05) {
+        drawLightningBolt(ctx, cloudX, cloudY, zoomScale, storm.boltSeed, flashAlpha, heavy);
+      }
+    });
   }
 
   function stopRainFx() {
@@ -3654,13 +3979,78 @@
     state.rainFxFrame = window.requestAnimationFrame(tick);
   }
 
+  function syncRainOverlayOnMap() {
+    if (!state.fx.rain || !state.mapReady || document.hidden) return;
+    const raining = getVisibleStations().some((s) => {
+      const mm = rain24For(s);
+      return mm !== null && mm > RAIN_FX_MIN_MM;
+    });
+    if (!raining) {
+      clearRainCanvas();
+      return;
+    }
+    if (prefersReducedMotion()) {
+      drawRainFx(0, false);
+    } else if (!state.rainFxFrame) {
+      drawRainFx(0, false);
+    }
+  }
+
+  let diagnosticsLogged = false;
+  function logTelemetryDiagnostics() {
+    if (diagnosticsLogged || !state.dataReady) return;
+    diagnosticsLogged = true;
+
+    const stations = Array.isArray(state.stations) ? state.stations : [];
+    const raining = [];
+    const rainKeys = new Set();
+
+    stations.forEach((s) => {
+      if (s && typeof s === "object") {
+        Object.keys(s).forEach((k) => {
+          if (/rain/i.test(k)) rainKeys.add(`station.${k}`);
+        });
+        if (s.telemetry && typeof s.telemetry === "object") {
+          Object.keys(s.telemetry).forEach((k) => {
+            if (/rain/i.test(k)) rainKeys.add(`telemetry.${k}`);
+          });
+        }
+      }
+      const mm = rain24For(s);
+      if (mm !== null && mm > RAIN_FX_MIN_MM) {
+        raining.push({ station: s.station, rain24_mm: Number(mm.toFixed(1)) });
+      }
+    });
+
+    const mapLayers = state.map && state.mapReady ? state.map.getStyle()?.layers || [] : [];
+    const waterwayLayers = mapLayers
+      .filter((l) => l.id && l.id.includes("waterway") && !l.id.startsWith("waterway-flow-"))
+      .map((l) => l.id);
+    const flowLayers = mapLayers
+      .filter((l) => l.id && l.id.startsWith("waterway-flow-"))
+      .map((l) => l.id);
+
+    console.info("[LankaFlood Diagnostics]", {
+      totalStations: stations.length,
+      rainingStationsCount: raining.length,
+      rainingStations: raining,
+      rainfallProperties: Array.from(rainKeys),
+      waterwayLayersCount: waterwayLayers.length,
+      waterwayFlowLayersCount: flowLayers.length,
+    });
+  }
+
   function updateRainFx() {
+    logTelemetryDiagnostics();
     const rain = resolveRainFx();
     const reducedMotion = prefersReducedMotion();
     state.rainFxMm = rain.mm;
     state.rainFxSource = rain.station;
 
-    const raining = rain.mm > RAIN_FX_MIN_MM;
+    const raining = getVisibleStations().some((s) => {
+      const mm = rain24For(s);
+      return mm !== null && mm > RAIN_FX_MIN_MM;
+    });
     const active = state.fx.rain && state.mapReady && !document.hidden && !reducedMotion && raining;
 
     if (refs.rainFxBtn) {
@@ -3677,8 +4067,14 @@
       refs.rainFxBtn.title = title;
     }
 
-    if (active) startRainFx();
-    else stopRainFx();
+    if (active) {
+      startRainFx();
+    } else {
+      stopRainFx();
+      if (state.fx.rain && state.mapReady && !document.hidden && reducedMotion && raining) {
+        drawRainFx(0, false);
+      }
+    }
   }
 
   function setRainFx(enabled) {
@@ -4355,6 +4751,10 @@
       }
       if (state.fx.flood) startFloodFx();
       updateRainFx();
+
+      state.map.on("move", syncRainOverlayOnMap);
+      state.map.on("zoom", syncRainOverlayOnMap);
+      state.map.on("render", syncRainOverlayOnMap);
       startReservoirFx();
       if (state.popup?.isOpen()) applyPopupStationFx(byId(state.selectedId));
       const lastFetch = state.reservoirs.fetchedAt;
