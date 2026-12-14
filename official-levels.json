@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "source": "Irrigation Department of Sri Lanka — gauge bulletin (manual entry)",
+  "sourceUrl": "https://www.irrigation.gov.lk/",
+  "updatedAt": null,
+  "notes": "Only publish verified observations here. officialLevel MUST stay null when no official reading is available. The dashboard never derives metres from Open-Meteo discharge or rainfall. Use the same unit as the station thresholds (m by default, ft where the source publishes feet).",
+  "stations": {
+    "peradeniya": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "manampitiya": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "weraganthota": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "elahera": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "nagalagam": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "hanwella": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "glencourse": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "ratnapura": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "ellagawa": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "putupaula": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "baddegama": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "panadugama": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "chilaw": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "thanthirimale": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "giriulla": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null },
+    "horowpothana": { "officialLevel": null, "unit": "m", "observedAt": null, "source": null }
+  }
+}
