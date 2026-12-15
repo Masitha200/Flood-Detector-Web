@@ -89,6 +89,134 @@ a:hover {
 [lang="si"] {
   font-family: "Noto Sans Sinhala", var(--font);
 }
+[lang="ta"] {
+  font-family: "Noto Sans Tamil", var(--font);
+}
+[lang="ar"] {
+  font-family: "Noto Sans Arabic", var(--font);
+}
+[lang="hi"] {
+  font-family: "Noto Sans Devanagari", var(--font);
+}
+[lang="bn"] {
+  font-family: "Noto Sans Bengali", var(--font);
+}
+[lang="zh"] {
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", var(--font);
+}
+[lang="ja"] {
+  font-family: "Noto Sans JP", "Hiragino Sans", var(--font);
+}
+[lang="ko"] {
+  font-family: "Noto Sans KR", "Malgun Gothic", var(--font);
+}
+[lang="th"] {
+  font-family: "Noto Sans Thai", var(--font);
+}
+
+/* ---------------------------------------------------------------------------
+   1b. Compact globe language picker
+   --------------------------------------------------------------------------- */
+.lang-picker { position: relative; flex: none; }
+.lang-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.32rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--text-dim);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.lang-trigger:hover,
+.lang-trigger[aria-expanded="true"] {
+  border-color: rgba(125, 211, 252, 0.42);
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--text);
+}
+.lang-globe { font-size: 0.85rem; line-height: 1; }
+.lang-code { letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.lang-caret { font-size: 0.58rem; color: var(--faint); line-height: 1; }
+.lang-menu {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  z-index: 140;
+  width: 214px;
+  max-height: min(330px, 62vh);
+  overflow: auto;
+  padding: 0.4rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(9, 15, 29, 0.97);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 45px rgba(2, 6, 23, 0.55);
+}
+.lang-menu[hidden] { display: none; }
+.lang-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.42rem 0.55rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 0.72rem;
+  text-align: left;
+  cursor: pointer;
+}
+.lang-option:hover,
+.lang-option:focus-visible { background: rgba(56, 189, 248, 0.1); color: var(--text); }
+.lang-option[aria-selected="true"] { background: rgba(56, 189, 248, 0.16); color: #bae6fd; }
+.lang-option .lang-native { font-weight: 600; min-width: 0; }
+.lang-option .lang-iso {
+  flex: none;
+  font-size: 0.62rem;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* RTL: keep prose mirrored, but never mirror data, numbers, units or the map. */
+html[dir="rtl"] .header-inner,
+html[dir="rtl"] .footer-inner,
+html[dir="rtl"] .footer-credit,
+html[dir="rtl"] .panel-head,
+html[dir="rtl"] .card-head,
+html[dir="rtl"] .reservoir-head,
+html[dir="rtl"] .results-head,
+html[dir="rtl"] .card-foot,
+html[dir="rtl"] .footer-emergency { text-align: right; }
+html[dir="rtl"] .lang-menu { right: auto; left: 0; }
+html[dir="rtl"] .lang-option { text-align: right; }
+html[dir="rtl"] .gauge-value,
+html[dir="rtl"] .t-value,
+html[dir="rtl"] .t-sub,
+html[dir="rtl"] .call-num,
+html[dir="rtl"] .kpi-value,
+html[dir="rtl"] .offline-saved,
+html[dir="rtl"] .last-updated,
+html[dir="rtl"] .clock,
+html[dir="rtl"] .status-badge,
+html[dir="rtl"] .reservoir-badge,
+html[dir="rtl"] .threshold-chip,
+html[dir="rtl"] .maplibregl-map {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html[dir="rtl"] #map,
+html[dir="rtl"] #rainFxCanvas { direction: ltr; }
 
 .bg-grid {
   display: none;
@@ -4144,6 +4272,14 @@ a:hover {
 
   .auto-refresh-label {
     display: none;
+  }
+
+  .lang-trigger {
+    padding-inline: 0.45rem;
+  }
+
+  .lang-menu {
+    width: min(214px, 86vw);
   }
 
   .btn-primary span {

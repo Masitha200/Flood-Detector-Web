@@ -18,6 +18,11 @@
 (() => {
   "use strict";
 
+  // Central UI localization. app.js passes UI keys to t(); all numeric, unit,
+  // timestamp, station and reservoir values still come from genuine feeds.
+  const I18N = window.LankaFloodI18n || null;
+  const t = (key, vars) => (I18N ? I18N.t(key, vars) : key);
+
   /* ===========================================================================
      1. CONFIGURATION — swap the official feed here, no UI changes required
      =========================================================================== */
@@ -64,8 +69,8 @@
   // vector style (no key, no watermark). Fallback: official OSM raster tiles.
   const MAP_BASEMAP = Object.freeze({
     styleUrl: "https://tiles.openfreemap.org/styles/dark",
-    label: "Live 3D map · no login needed",
-    fallbackLabel: "Simple map view · no login needed",
+    labelKey: "mapLive",
+    fallbackLabelKey: "mapFallbackLabel",
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
   });
@@ -273,6 +278,11 @@
     holding: { key: "holding", label: "Holding water", si: "රඳවා ගනී", hex: "#34d399", rank: 2 },
     nodata: { key: "nodata", label: "No update", si: "දත්ත නැත", hex: "#64748b", rank: 3 },
   });
+
+  const statusLabel = (status) => t((STATUS_META[status] || STATUS_META.unknown).key);
+  const statusDesc = (status) => t(`${(STATUS_META[status] || STATUS_META.unknown).key}Desc`);
+  const reservoirLabel = (status) =>
+    t((RESERVOIR_STATUS_META[status] || RESERVOIR_STATUS_META.nodata).key);
 
   // Manually reviewed coordinates for reservoirs whose names match an
   // OpenStreetMap reservoir/water body (verified against Overpass/Nominatim on
@@ -571,6 +581,7 @@
       markers: true,
     },
     reservoirPopup: null,
+    activeReservoirId: null,
     reservoirFxFrame: null,
     reservoirFxLastTick: 0,
     reservoirTimer: null,
@@ -669,14 +680,14 @@
   // Plain-language timestamp for the user-facing "Updated ..." lines. The
   // dashboard is Sri Lanka-only, so the SLST suffix is dropped from cards.
   function formatUpdatedAt(value) {
-    if (!value) return "time not supplied";
+    if (!value) return t("timeNotSupplied");
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value);
     return dateTimeFormatter.format(date);
   }
 
   function timeAgoLabel(date) {
-    if (!date) return "not yet synced";
+    if (!date) return t("notYetSynced");
     return `${clockTimeFormatter.format(date)} SLST`;
   }
 
@@ -911,17 +922,17 @@
     if (!trend || !isNum(trend.diff)) return "";
 
     const diff = trend.diff;
-    const when = trend.previousAt ? formatUpdatedAt(trend.previousAt) : "the previous reading";
-    const title = `Compared with the previous official reading at ${when}. Only real published readings are compared.`;
+    const when = trend.previousAt ? formatUpdatedAt(trend.previousAt) : t("trendFallback");
+    const title = t("trendTitle", { t: when });
     const change = `${diff >= 0 ? "+" : ""}${diff.toFixed(2)} m`;
 
     if (diff >= TREND_THRESHOLD_M) {
-      return `<span class="gauge-trend is-rising" title="${escapeHtml(title)}" aria-label="Rising, ${escapeHtml(change)} since the previous reading">▲ Rising <b>${escapeHtml(change)}</b></span>`;
+      return `<span class="gauge-trend is-rising" title="${escapeHtml(title)}" aria-label="${escapeHtml(t("risingAria", { v: change }))}">${t("rising", { v: `<b>${escapeHtml(change)}</b>` })}</span>`;
     }
     if (diff <= -TREND_THRESHOLD_M) {
-      return `<span class="gauge-trend is-falling" title="${escapeHtml(title)}" aria-label="Falling, ${escapeHtml(change)} since the previous reading">▼ Falling <b>${escapeHtml(change)}</b></span>`;
+      return `<span class="gauge-trend is-falling" title="${escapeHtml(title)}" aria-label="${escapeHtml(t("fallingAria", { v: change }))}">${t("falling", { v: `<b>${escapeHtml(change)}</b>` })}</span>`;
     }
-    return `<span class="gauge-trend is-steady" title="${escapeHtml(title)}" aria-label="Steady, less than 3 cm change since the previous reading">▬ Steady</span>`;
+    return `<span class="gauge-trend is-steady" title="${escapeHtml(title)}" aria-label="${escapeHtml(t("steadyAria"))}">${t("steady")}</span>`;
   }
 
   function impactNoteHtml(station) {
@@ -1393,7 +1404,7 @@
       refs.refreshBtn.setAttribute("aria-busy", String(busy));
     }
     if (busy) {
-      setLiveBadge("loading", state.dataReady ? "Refreshing…" : "Syncing live data…");
+      setLiveBadge("loading", state.dataReady ? t("refreshing") : t("syncing"));
     }
   }
 
@@ -1410,26 +1421,26 @@
     const rain = state.rainCount;
 
     if (!state.dataReady) {
-      setLiveBadge("loading", "Loading live data…", "Loading live river and rain data");
+      setLiveBadge("loading", t("liveLoading"), t("liveLoadingDesc"));
       return;
     }
     if (flood >= total) {
       setLiveBadge(
         "live",
-        `Live data · ${flood}/${total}`,
-        `Live river flow for ${flood}/${total} stations · rain for ${rain}/${total}`
+        t("liveData", { a: flood, b: total }),
+        t("liveDataTitle", { a: flood, b: total, c: rain })
       );
     } else if (flood > 0 || rain > 0) {
       setLiveBadge(
         "partial",
-        `Partial live · ${Math.max(flood, rain)}/${total}`,
-        `${flood}/${total} stations have river flow · ${rain}/${total} have rain`
+        t("partial", { a: Math.max(flood, rain), b: total }),
+        t("partialTitle", { a: flood, b: total, c: rain })
       );
     } else {
       setLiveBadge(
         "offline",
-        "Live data unavailable",
-        "Live river and rain data could not be reached. Water level readings remain visible."
+        t("liveUnavailable"),
+        t("liveUnavailableDesc")
       );
     }
   }
@@ -1437,7 +1448,7 @@
   function updateLastUpdated(date) {
     state.lastUpdated = date;
     if (!refs.lastUpdated) return;
-    refs.lastUpdated.textContent = `Last updated ${timeAgoLabel(date)}`;
+    refs.lastUpdated.textContent = t("lastUpdated", { t: timeAgoLabel(date) });
   }
 
   /* ===========================================================================
@@ -1448,18 +1459,18 @@
      "Not listed" / "N/A". Nothing is derived from the gauge, discharge or rain
      lanes, and nothing is carried forward as if it were a current reading.
      =========================================================================== */
-  const RESERVOIR_TYPE_LABELS = Object.freeze({
-    major: "Major",
-    medium: "Medium",
-    mahaweli: "Mahaweli",
-    small: "Small",
-    barrage: "Barrage",
+  const RESERVOIR_TYPE_KEYS = Object.freeze({
+    major: "resTypeMajor",
+    medium: "resTypeMedium",
+    mahaweli: "resTypeMahaweli",
+    small: "resTypeSmall",
+    barrage: "resTypeBarrage",
   });
 
   function reservoirTypeLabel(type) {
     const key = String(type || "").toLowerCase();
-    if (RESERVOIR_TYPE_LABELS[key]) return RESERVOIR_TYPE_LABELS[key];
-    if (!key) return "Reservoir";
+    if (RESERVOIR_TYPE_KEYS[key]) return t(RESERVOIR_TYPE_KEYS[key]);
+    if (!key) return t("reservoir");
     return key.charAt(0).toUpperCase() + key.slice(1);
   }
 
@@ -1520,18 +1531,18 @@
   }
 
   function reservoirPlace(r) {
-    return r.district || r.river || "Not listed";
+    return r.district || r.river || t("notListed");
   }
 
   function reservoirCardTemplate(r) {
     const meta = RESERVOIR_STATUS_META[r.status] || RESERVOIR_STATUS_META.nodata;
-    const storage = isNum(r.storagePercent) ? `${formatNumber(r.storagePercent, 1)}%` : "N/A";
+    const storage = isNum(r.storagePercent) ? `${formatNumber(r.storagePercent, 1)}%` : t("na");
     const freshness = isNum(r.storagePercent) && r.storageFresh === false
-      ? `<span class="reservoir-freshness" title="The source marks this storage reading as not from the latest report">older report</span>`
+      ? `<span class="reservoir-freshness" title="${t("resOlderTitle")}">${t("resOlderReport")}</span>`
       : "";
-    const flow = isNum(r.flow) ? `${formatNumber(r.flow, 0)} cusecs` : "Not listed";
-    const day = r.readingDay ? formatFullDate(r.readingDay) : "Not listed";
-    const source = r.source ? escapeHtml(r.source) : "Source not listed";
+    const flow = isNum(r.flow) ? `${formatNumber(r.flow, 0)} ${t("cusecs")}` : t("notListed");
+    const day = r.readingDay ? formatFullDate(r.readingDay) : t("notListed");
+    const source = r.source ? escapeHtml(r.source) : t("resSourceMissing");
 
     return `<article class="reservoir-card status-${r.status}" role="listitem" data-reservoir-card="${escapeHtml(r.id)}">
       <div class="reservoir-card-head">
@@ -1539,20 +1550,20 @@
           <h3 class="reservoir-name">${escapeHtml(r.name)}</h3>
           <p class="reservoir-place">${escapeHtml(reservoirTypeLabel(r.type))} <span class="sep">·</span> ${escapeHtml(reservoirPlace(r))}</p>
         </div>
-        <span class="reservoir-badge status-${r.status}" title="${escapeHtml(meta.label)} — ${escapeHtml(meta.si)}"><i aria-hidden="true"></i>${escapeHtml(meta.label)}</span>
+        <span class="reservoir-badge status-${r.status}" title="${escapeHtml(reservoirLabel(r.status))}"><i aria-hidden="true"></i>${escapeHtml(reservoirLabel(r.status))}</span>
       </div>
       <dl class="reservoir-metrics">
-        <div class="reservoir-metric"><dt>Storage</dt><dd>${storage}${freshness}</dd></div>
-        <div class="reservoir-metric"><dt>Release flow</dt><dd>${flow}</dd></div>
-        <div class="reservoir-metric"><dt>Report date</dt><dd>${day}</dd></div>
+        <div class="reservoir-metric"><dt>${t("storage")}</dt><dd>${storage}${freshness}</dd></div>
+        <div class="reservoir-metric"><dt>${t("releaseFlow")}</dt><dd>${flow}</dd></div>
+        <div class="reservoir-metric"><dt>${t("reportDate")}</dt><dd>${day}</dd></div>
       </dl>
       <div class="reservoir-card-foot">
         <span class="reservoir-source">${source}</span>
         <div class="reservoir-actions">
           ${r.hasLocation
-        ? `<button type="button" class="reservoir-action" data-reservoir-locate="${escapeHtml(r.id)}" aria-label="Locate ${escapeHtml(r.name)} on the map">Locate on map</button>`
-        : `<span class="reservoir-no-loc">Location not listed</span>`}
-          ${r.url ? `<a class="reservoir-action" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">Official page ↗</a>` : ""}
+        ? `<button type="button" class="reservoir-action" data-reservoir-locate="${escapeHtml(r.id)}" aria-label="${escapeHtml(t("locateOnMap"))}: ${escapeHtml(r.name)}">${t("locateOnMap")}</button>`
+        : `<span class="reservoir-no-loc">${t("locationNotListed")}</span>`}
+          ${r.url ? `<a class="reservoir-action" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">${t("officialPage")}</a>` : ""}
         </div>
       </div>
     </article>`;
@@ -1567,14 +1578,11 @@
     }
     const counts = reservoirCounts();
     refs.reservoirSummary.innerHTML = [
-      ["spilling", "Overflowing"],
-      ["releasing", "Releasing water"],
-      ["holding", "Holding water"],
-      ["nodata", "No update"],
-    ].map(([key, label]) =>
-      `<span class="reservoir-chip is-${key}" title="Reported status count"><i aria-hidden="true"></i><b>${counts[key]}</b> ${label}</span>`
+      "spilling", "releasing", "holding", "nodata",
+    ].map((key) =>
+      `<span class="reservoir-chip is-${key}" title="${t("reportedStatusCount")}"><i aria-hidden="true"></i><b>${counts[key]}</b> ${reservoirLabel(key)}</span>`
     ).concat(
-      `<span class="reservoir-chip is-total"><b>${items.length}</b> reported</span>`
+      `<span class="reservoir-chip is-total">${t("resReported", { n: items.length })}</span>`
     ).join("");
   }
 
@@ -1583,16 +1591,16 @@
     if (!statusEl) return;
     const { feed, loading, error, loaded, items, fetchedAt } = state.reservoirs;
     statusEl.classList.remove("is-loading", "is-live", "is-warn", "is-error");
-    let label = "Loading reservoir updates…";
+    let label = t("resLoading");
     if (loading) {
       statusEl.classList.add("is-loading");
-      label = items.length ? "Refreshing reservoir updates…" : "Loading reservoir updates…";
+      label = items.length ? t("resRefreshing") : t("resLoading");
     } else if (error) {
       statusEl.classList.add(items.length ? "is-warn" : "is-error");
-      label = items.length ? "Update failed — showing last saved data, which may be out of date" : "Reservoir updates unavailable";
+      label = items.length ? t("resFailedSaved") : t("resUnavailable");
     } else if (loaded) {
       statusEl.classList.add("is-live");
-      label = "Live reservoir updates";
+      label = t("resLive");
     } else {
       statusEl.classList.add("is-loading");
     }
@@ -1600,14 +1608,14 @@
 
     if (!refs.reservoirFeedMeta) return;
     const bits = [];
-    if (items.length) bits.push(`${items.length} reported`);
-    if (feed?.generatedAt) bits.push(`updated ${formatObservedAt(feed.generatedAt)}`);
-    bits.push(`Irrigation report ${feed?.irrigationSheetDay ? formatFullDate(feed.irrigationSheetDay) : "Not listed"}`);
-    bits.push(`Mahaweli report ${feed?.mahaweliReportDay ? formatFullDate(feed.mahaweliReportDay) : "Not listed"}`);
-    if (fetchedAt) bits.push(`checked ${clockTimeFormatter.format(fetchedAt)} SLST`);
+    if (items.length) bits.push(t("resReported", { n: items.length }));
+    if (feed?.generatedAt) bits.push(t("resUpdated", { t: formatObservedAt(feed.generatedAt) }));
+    bits.push(t("resIrrigationReport", { d: feed?.irrigationSheetDay ? formatFullDate(feed.irrigationSheetDay) : t("notListed") }));
+    bits.push(t("resMahaweliReport", { d: feed?.mahaweliReportDay ? formatFullDate(feed.mahaweliReportDay) : t("notListed") }));
+    if (fetchedAt) bits.push(t("resChecked", { t: clockTimeFormatter.format(fetchedAt) }));
     refs.reservoirFeedMeta.textContent = bits.length
       ? bits.join(" · ")
-      : "Report times will appear here.";
+      : t("resReportTimes");
   }
 
   function renderReservoirs() {
@@ -1618,8 +1626,8 @@
     if (refs.reservoirActiveToggle) refs.reservoirActiveToggle.checked = onlyActive;
     if (refs.reservoirActiveLabel) {
       refs.reservoirActiveLabel.textContent = onlyActive
-        ? "Releasing water only"
-        : "All reported reservoirs";
+        ? t("resActiveOnly")
+        : t("resAll");
     }
     if (refs.reservoirMarkerToggle) refs.reservoirMarkerToggle.checked = state.reservoirs.markers;
     if (refs.reservoirRetry) refs.reservoirRetry.hidden = !error;
@@ -1629,7 +1637,7 @@
     if (refs.reservoirErrorText) {
       refs.reservoirErrorText.textContent = error
         ? items.length && fetchedAt
-          ? `${error}. Showing the last successful fetch from ${clockTimeFormatter.format(fetchedAt)} SLST as stale — not current.`
+          ? t("resErrorStale", { e: error, t: clockTimeFormatter.format(fetchedAt) })
           : `${error}.`
         : "";
     }
@@ -1657,10 +1665,10 @@
     try {
       const payload = await fetchJson(CONFIG.RESERVOIRS_API);
       const rows = Array.isArray(payload?.reservoirs) ? payload.reservoirs : [];
-      if (!rows.length) throw new Error("The feed returned no reservoir records");
+      if (!rows.length) throw new Error(t("resFeedNoRecords"));
 
       const items = rows.map(normalizeReservoir).filter(Boolean);
-      if (!items.length) throw new Error("The feed returned no usable reservoir records");
+      if (!items.length) throw new Error(t("resFeedNoUsable"));
 
       state.reservoirs.items = items;
       state.reservoirs.feed = {
@@ -1689,7 +1697,7 @@
       };
     } catch (error) {
       state.reservoirs.loading = false;
-      state.reservoirs.error = error?.message || "Feed request failed";
+      state.reservoirs.error = error?.message || t("resFeedFailed");
       // Keep the last successful list visible as stale, but never show its old
       // statuses on the map as if they were current.
       if (state.map?.getSource("reservoirs")) {
@@ -1711,24 +1719,29 @@
 
   function reservoirPopupHtml(r) {
     const meta = RESERVOIR_STATUS_META[r.status] || RESERVOIR_STATUS_META.nodata;
-    const storage = isNum(r.storagePercent) ? `${formatNumber(r.storagePercent, 1)}%` : "N/A";
-    const flow = isNum(r.flow) ? `${formatNumber(r.flow, 0)} cusecs` : "Not listed";
-    const day = r.readingDay ? formatFullDate(r.readingDay) : "Not listed";
+    const storage = isNum(r.storagePercent) ? `${formatNumber(r.storagePercent, 1)}%` : t("na");
+    const flow = isNum(r.flow) ? `${formatNumber(r.flow, 0)} ${t("cusecs")}` : t("notListed");
+    const day = r.readingDay ? formatFullDate(r.readingDay) : t("notListed");
     return `<div class="reservoir-popup-card status-${r.status}">
       <div class="reservoir-popup-head">
-        <p class="reservoir-popup-kicker">Reservoir update</p>
+        <p class="reservoir-popup-kicker">${t("resKicker")}</p>
         <h3 class="reservoir-popup-title">${escapeHtml(r.name)}</h3>
         <p class="reservoir-popup-place">${escapeHtml(reservoirTypeLabel(r.type))} <span class="sep">·</span> ${escapeHtml(reservoirPlace(r))}</p>
       </div>
-      <span class="reservoir-badge status-${r.status}"><i aria-hidden="true"></i>${escapeHtml(meta.label)}</span>
+      <span class="reservoir-badge status-${r.status}"><i aria-hidden="true"></i>${escapeHtml(reservoirLabel(r.status))}</span>
       <dl class="reservoir-popup-metrics">
-        <div><dt>Storage</dt><dd>${storage}</dd></div>
-        <div><dt>Release flow</dt><dd>${flow}</dd></div>
-        <div><dt>Report date</dt><dd>${day}</dd></div>
+        <div><dt>${t("storage")}</dt><dd>${storage}</dd></div>
+        <div><dt>${t("releaseFlow")}</dt><dd>${flow}</dd></div>
+        <div><dt>${t("reportDate")}</dt><dd>${day}</dd></div>
       </dl>
-      <p class="reservoir-popup-note">Reported by ${escapeHtml(r.source || "not listed")}. Verify live gate openings with the Irrigation Department / DMC.</p>
-      ${r.url ? `<a class="reservoir-popup-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">waterlevels.lk source ↗</a>` : ""}
+      <p class="reservoir-popup-note">${escapeHtml(t("resPopupNote", { s: r.source || t("notListed").toLowerCase() }))}</p>
+      ${r.url ? `<a class="reservoir-popup-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">${t("resSource")}</a>` : ""}
     </div>`;
+  }
+
+  function closeReservoirPopup() {
+    state.activeReservoirId = null;
+    state.reservoirPopup?.remove();
   }
 
   function ensureReservoirPopup() {
@@ -1741,6 +1754,9 @@
       maxWidth: "290px",
       className: "reservoir-popup",
     });
+    state.reservoirPopup.on("close", () => {
+      state.activeReservoirId = null;
+    });
     return state.reservoirPopup;
   }
 
@@ -1749,18 +1765,25 @@
     const popup = ensureReservoirPopup();
     if (!popup) return;
     state.popup?.remove();
+    state.activeReservoirId = r.id;
     popup.setLngLat([r.lon, r.lat]).setHTML(reservoirPopupHtml(r)).addTo(state.map);
+  }
+
+  function updateReservoirPopup() {
+    if (!state.activeReservoirId || !state.reservoirPopup?.isOpen()) return;
+    const reservoir = state.reservoirs.items.find((item) => item.id === state.activeReservoirId);
+    if (reservoir) openReservoirPopup(reservoir);
   }
 
   function focusReservoir(id) {
     const reservoir = state.reservoirs.items.find((item) => item.id === id);
     if (!reservoir) return;
     if (!reservoir.hasLocation) {
-      showToast("A map location is not listed for this reservoir.", { error: true });
+      showToast(t("resLocateToast"), { error: true });
       return;
     }
     if (!state.map || !state.mapReady) {
-      showToast("The map is not ready yet.", { error: true });
+      showToast(t("resMapNotReady"), { error: true });
       return;
     }
     openReservoirPopup(reservoir);
@@ -1853,18 +1876,16 @@
     if (manual) {
       if (state.floodCount === STATIONS.length) {
         showToast(
-          `Live data refreshed — river flow for ${state.floodCount}/${STATIONS.length} stations. ` +
-          `Water level updates: ${state.gaugeCount}/${STATIONS.length}.`
+          t("refreshAll", { a: state.floodCount, b: STATIONS.length, c: state.gaugeCount })
         );
       } else if (state.floodCount > 0) {
         showToast(
-          `Updated — live river flow for ${state.floodCount}/${STATIONS.length} stations. ` +
-          `Water level updates: ${state.gaugeCount}/${STATIONS.length}.`,
+          t("refreshPartial", { a: state.floodCount, b: STATIONS.length, c: state.gaugeCount }),
           { duration: 4200 }
         );
       } else {
         showToast(
-          "Live river and rain data are unavailable. Water level readings remain visible.",
+          t("refreshFail"),
           { error: true, duration: 4600 }
         );
       }
@@ -1939,7 +1960,7 @@
 
     if (refs.districtFilter) {
       refs.districtFilter.innerHTML = [
-        `<option value="all">All districts</option>`,
+        `<option value="all">${t("allDistricts")}</option>`,
         ...[...districts.entries()]
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([name, count]) => `<option value="${escapeHtml(name)}">${escapeHtml(name)} (${count})</option>`),
@@ -1949,7 +1970,7 @@
 
     if (refs.riverFilter) {
       refs.riverFilter.innerHTML = [
-        `<option value="all">All rivers</option>`,
+        `<option value="all">${t("allRivers")}</option>`,
         ...[...rivers.entries()]
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([name, count]) => {
@@ -1998,28 +2019,28 @@
 
     if (refs.kpiStationsSub) {
       refs.kpiStationsSub.innerHTML =
-        `Live updates: <b id="kpiReadingCount">${readingCount}</b> of ${visible.length} station${visible.length === 1 ? "" : "s"} shown`;
+        `${t("liveUpdates")} <b id="kpiReadingCount">${readingCount}</b> ${t("of")} ${visible.length} ${visible.length === 1 ? t("stationOne") : t("stationMany")} ${t("resultsShownSuffix")}`;
       refs.kpiReadingCount = document.getElementById("kpiReadingCount");
     }
     if (refs.kpiNormal) refs.kpiNormal.textContent = String(counts.normal);
     if (refs.kpiNormalSub) {
       if (!readingCount) {
-        refs.kpiNormalSub.textContent = "Waiting for live readings";
+        refs.kpiNormalSub.textContent = t("waitingReadings");
       } else if (counts.normal === 0) {
-        refs.kpiNormalSub.textContent = "No station below alert level";
+        refs.kpiNormalSub.textContent = t("noBelowAlert");
       } else {
-        refs.kpiNormalSub.textContent = `${counts.normal} of ${readingCount} readings below alert`;
+        refs.kpiNormalSub.textContent = t("readingsBelow", { a: counts.normal, b: readingCount });
       }
     }
     if (refs.kpiAlertMinor) refs.kpiAlertMinor.textContent = String(counts.alert + counts.minor);
     if (refs.kpiAlertSub) {
-      refs.kpiAlertSub.textContent = `${counts.alert} alert · ${counts.minor} minor flood`;
+      refs.kpiAlertSub.textContent = t("alertMinorCount", { a: counts.alert, b: counts.minor });
     }
     if (refs.kpiMajor) refs.kpiMajor.textContent = String(counts.major);
     if (refs.kpiMajorSub) {
       refs.kpiMajorSub.textContent = counts.major
-        ? `${counts.major} gauge${counts.major === 1 ? "" : "s"} above major threshold`
-        : "No major exceedance reported";
+        ? t(counts.major === 1 ? "aboveMajorOne" : "aboveMajorMany", { n: counts.major })
+        : t("noMajor");
     }
   }
 
@@ -2029,49 +2050,48 @@
     const parts = [];
     if (state.filters.district !== "all") parts.push(state.filters.district);
     if (state.filters.river !== "all") parts.push(state.filters.river);
-    if (state.filters.status !== "all") parts.push(STATUS_META[state.filters.status].label);
+    if (state.filters.status !== "all") parts.push(statusLabel(state.filters.status));
     if (state.filters.query.trim()) parts.push(`“${state.filters.query.trim()}”`);
-    if (state.sortByDistance && state.geo) parts.push("nearest first");
+    if (state.sortByDistance && state.geo) parts.push(t("nearestFirst"));
 
     const total = state.stations.length;
     const prefix = visible.length === total
-      ? `Showing all ${total} stations`
-      : `Showing ${visible.length} of ${total} stations`;
+      ? t("showingAll", { n: total })
+      : t("showingSome", { a: visible.length, b: total });
 
     refs.filterSummary.textContent = parts.length
       ? `${prefix} · ${parts.join(" · ")}`
-      : `${prefix} · all districts & basins`;
+      : `${prefix} · ${t("allDistrictsBasins")}`;
 
     if (refs.resultsCount) {
-      refs.resultsCount.textContent = `${visible.length} station${visible.length === 1 ? "" : "s"}`;
+      refs.resultsCount.textContent = `${visible.length} ${visible.length === 1 ? t("stationOne") : t("stationMany")}`;
     }
     if (refs.resultsSub) {
       const readings = visible.filter((station) => station.hasReading).length;
-      refs.resultsSub.textContent =
-        `${visible.length} shown · ${readings} with live water levels · ` +
-        "river flow and rain update live";
+      refs.resultsSub.textContent = t("resultsShown", { a: visible.length, b: readings });
     }
   }
 
   function statusBadgeHtml(status, withMeaning = false) {
     const meta = STATUS_META[status] || STATUS_META.unknown;
-    const full = `${meta.label} — ${meta.desc}`;
-    const badge = `<span class="status-badge status-${meta.key}" title="${escapeHtml(full)}" aria-label="${escapeHtml(full)}"><span class="dot"></span>${escapeHtml(meta.label)}</span>`;
+    const label = statusLabel(status);
+    const full = `${label} — ${statusDesc(status)}`;
+    const badge = `<span class="status-badge status-${meta.key}" title="${escapeHtml(full)}" aria-label="${escapeHtml(full)}"><span class="dot"></span>${escapeHtml(label)}</span>`;
     if (!withMeaning) return badge;
-    return `<span class="status-stack">${badge}<span class="status-meaning">${escapeHtml(meta.desc)}</span></span>`;
+    return `<span class="status-stack">${badge}<span class="status-meaning">${escapeHtml(statusDesc(status))}</span></span>`;
   }
 
   function thresholdBlockHtml(station) {
     const marks = [
-      { key: "alert", label: "Alert", value: station.alertLevel },
-      { key: "minor", label: "Minor", value: station.minorFloodLevel },
-      { key: "major", label: "Major", value: station.majorFloodLevel },
+      { key: "alert", label: t("alertShort"), value: station.alertLevel },
+      { key: "minor", label: t("minorShort"), value: station.minorFloodLevel },
+      { key: "major", label: t("majorShort"), value: station.majorFloodLevel },
     ];
     const numeric = marks.filter((mark) => isNum(mark.value));
 
     if (!numeric.length) {
       return `<div class="threshold-block">
-        <p class="threshold-empty">No gauge thresholds published for this station.</p>
+        <p class="threshold-empty">${t("thresholdEmpty")}</p>
       </div>`;
     }
 
@@ -2084,10 +2104,10 @@
 
     const ticks = numeric.map((mark) => `
       <span class="threshold-tick is-${mark.key}" style="left:${percent(mark.value)}"
-        title="${mark.label} level ${mark.value.toFixed(2)} ${station.officialUnit}"></span>`).join("");
+        title="${mark.label} ${t("level")} ${mark.value.toFixed(2)} ${station.officialUnit}"></span>`).join("");
 
     const legends = marks.map((mark) => `
-      <span class="threshold-item ${mark.key}" title="${mark.label} level">
+      <span class="threshold-item ${mark.key}" title="${mark.label} ${t("level")}">
         <i></i>${mark.label} <b>${isNum(mark.value) ? mark.value.toFixed(1) : "—"}</b>
       </span>`).join("");
 
@@ -2096,42 +2116,47 @@
       : "";
 
     const aria = station.hasReading
-      ? `Official level ${station.officialLevel.toFixed(2)} ${station.officialUnit} against ${numeric.map((m) => `${m.label} ${m.value.toFixed(2)}`).join(", ")}`
-      : `Threshold markers only: ${numeric.map((m) => `${m.label} ${m.value.toFixed(2)} ${station.officialUnit}`).join(", ")}`;
+      ? t("officialLevelAgainst", {
+          level: `${station.officialLevel.toFixed(2)} ${station.officialUnit}`,
+          marks: numeric.map((m) => `${m.label} ${m.value.toFixed(2)}`).join(", "),
+        })
+      : t("thresholdMarkersOnly", {
+          marks: numeric.map((m) => `${m.label} ${m.value.toFixed(2)} ${station.officialUnit}`).join(", "),
+        });
 
     return `<div class="threshold-block">
       <div class="threshold-track" role="img" aria-label="${escapeHtml(aria)}">
         ${fill}${ticks}
       </div>
       <div class="threshold-legend">${legends}</div>
-      ${station.hasReading ? "" : `<p class="threshold-note">Threshold markers only — no official level is published to plot.</p>`}
+      ${station.hasReading ? "" : `<p class="threshold-note">${t("thresholdNote")}</p>`}
     </div>`;
   }
 
   function readingBlockHtml(station) {
     if (station.hasReading) {
       const convertedNote = station.convertedFromFeet && isNum(station.rawLevel)
-        ? `<span class="gauge-converted">${station.rawLevel.toFixed(2)} ft high</span><span class="meta-sep" aria-hidden="true">·</span>`
+        ? `<span class="gauge-converted">${t("ftHigh", { n: station.rawLevel.toFixed(2) })}</span><span class="meta-sep" aria-hidden="true">·</span>`
         : "";
       return `<div class="reading-block has-reading">
         <div class="reading-top">
-          <p class="gauge-label">Current Water Level</p>
+          <p class="gauge-label">${t("currentLevel")}</p>
           ${trendBadgeHtml(station)}
         </div>
         <p class="gauge-value">${station.officialLevel.toFixed(2)}<span class="gauge-unit">${escapeHtml(station.officialUnit)}</span></p>
         <p class="gauge-meta">
           ${convertedNote}
-          <span>Updated ${escapeHtml(formatUpdatedAt(station.observedAt))}</span>
+          <span>${escapeHtml(t("updated", { t: formatUpdatedAt(station.observedAt) }))}</span>
         </p>
       </div>`;
     }
 
     return `<div class="reading-block">
       <div class="reading-top">
-        <p class="gauge-label">Current Water Level</p>
+        <p class="gauge-label">${t("currentLevel")}</p>
       </div>
-      <p class="gauge-none">No Live Update</p>
-      <p class="gauge-none-sub">No verified reading is being published for this gauge. No level is estimated.</p>
+      <p class="gauge-none">${t("unknown")}</p>
+      <p class="gauge-none-sub">${t("noVerified")}</p>
     </div>`;
   }
 
@@ -2140,9 +2165,9 @@
 
     if (!telemetry && !state.dataReady) {
       return `<div class="telemetry-grid" aria-hidden="true">
-        <div class="telemetry-item"><p class="t-label">River Flow</p><p class="t-value"><span class="skeleton skeleton-value"></span></p><p class="t-sub">m³/s · loading</p></div>
-        <div class="telemetry-item"><p class="t-label">Rain (Last 24h)</p><p class="t-value"><span class="skeleton skeleton-value"></span></p><p class="t-sub">mm · loading</p></div>
-        <div class="telemetry-item"><p class="t-label">7-Day Rain Forecast</p><p class="t-value"><span class="skeleton skeleton-value"></span></p><p class="t-sub">mm · loading</p></div>
+        <div class="telemetry-item"><p class="t-label">${t("riverFlow")}</p><p class="t-value"><span class="skeleton skeleton-value"></span></p><p class="t-sub">${t("m3sLoading")}</p></div>
+        <div class="telemetry-item"><p class="t-label">${t("rain24")}</p><p class="t-value"><span class="skeleton skeleton-value"></span></p><p class="t-sub">${t("mmLoading")}</p></div>
+        <div class="telemetry-item"><p class="t-label">${t("rain7")}</p><p class="t-value"><span class="skeleton skeleton-value"></span></p><p class="t-sub">${t("mmLoading")}</p></div>
       </div>`;
     }
 
@@ -2154,20 +2179,20 @@
       : `<p class="t-value is-muted">—<small>${unit}</small></p>`;
 
     return `<div class="telemetry-grid">
-      <div class="telemetry-item" title="Estimated river flow rate (m³/s)">
-        <p class="t-label">River Flow</p>
+      <div class="telemetry-item" title="${t("flowTitle")}">
+        <p class="t-label">${t("riverFlow")}</p>
         ${value(discharge, 1, "m³/s")}
-        <p class="t-sub">${telemetry?.floodOk ? "Latest estimate" : "unavailable"}</p>
+        <p class="t-sub">${telemetry?.floodOk ? t("latestEstimate") : t("unavailable")}</p>
       </div>
-      <div class="telemetry-item" title="Rainfall over the previous 24 hours">
-        <p class="t-label">Rain (Last 24h)</p>
+      <div class="telemetry-item" title="${t("rain24Title")}">
+        <p class="t-label">${t("rain24")}</p>
         ${value(rain24, 1, "mm")}
-        <p class="t-sub">${telemetry?.rainOk ? "Last 24 hours" : "unavailable"}</p>
+        <p class="t-sub">${telemetry?.rainOk ? t("last24h") : t("unavailable")}</p>
       </div>
-      <div class="telemetry-item" title="Forecast rainfall for the next 7 days">
-        <p class="t-label">7-Day Rain Forecast</p>
+      <div class="telemetry-item" title="${t("rain7Title")}">
+        <p class="t-label">${t("rain7")}</p>
         ${value(rain7, 0, "mm")}
-        <p class="t-sub">${telemetry?.rainOk ? "Next 7 days" : "unavailable"}</p>
+        <p class="t-sub">${telemetry?.rainOk ? t("next7days") : t("unavailable")}</p>
       </div>
     </div>`;
   }
@@ -2190,7 +2215,7 @@
               ${escapeHtml(station.district)} <span class="sep">·</span>
               <span title="${escapeHtml(station.river)}">${escapeHtml(station.river)}</span>
               <span class="station-river-si" lang="si">${escapeHtml(station.riverSi)}</span>
-              ${isNum(station.distanceKm) ? `<span class="sep">·</span><span class="distance-chip">${formatNumber(station.distanceKm, 1)} km away</span>` : ""}
+              ${isNum(station.distanceKm) ? `<span class="sep">·</span><span class="distance-chip">${t("kmAway", { n: formatNumber(station.distanceKm, 1) })}</span>` : ""}
             </p>
           </div>
           ${statusBadgeHtml(station.status, true)}
@@ -2206,15 +2231,15 @@
 
         <footer class="card-foot">
           <div class="affected">
-            <span class="affected-label">Areas</span>
+            <span class="affected-label">${t("areas")}</span>
             ${visibleAreas.map((area) => `<span class="area-chip">${escapeHtml(area)}</span>`).join("")}
             ${moreAreas > 0 ? `<span class="area-chip more" title="${escapeHtml(areas.join(", "))}">+${moreAreas}</span>` : ""}
           </div>
 
           <div class="card-actions">
             <div class="official-links">
-              <a href="${OFFICIAL_PORTALS.irrigation}" target="_blank" rel="noopener" title="Irrigation Department of Sri Lanka — official gauge bulletins">Irrigation ↗</a>
-              <a href="${OFFICIAL_PORTALS.dmc}" target="_blank" rel="noopener" title="Disaster Management Centre — official warnings">DMC ↗</a>
+              <a href="${OFFICIAL_PORTALS.irrigation}" target="_blank" rel="noopener" title="${t("officialGaugeTitle")}">${t("irrigationLink")}</a>
+              <a href="${OFFICIAL_PORTALS.dmc}" target="_blank" rel="noopener" title="${t("officialDmcTitle")}">${t("dmcLink")}</a>
             </div>
           </div>
         </footer>
@@ -2232,9 +2257,9 @@
               <circle cx="11" cy="11" r="7" /><path d="m21 21-4.35-4.35" /><path d="M8 11h6" />
             </svg>
           </div>
-          <h3>No stations match these filters</h3>
-          <p>Try another district, river basin, flood status or town. You can also reset every filter and the Near me sort.</p>
-          <button type="button" class="empty-reset" data-reset-filters>Reset filters</button>
+          <h3>${t("emptyTitle")}</h3>
+          <p>${t("emptyBody")}</p>
+          <button type="button" class="empty-reset" data-reset-filters>${t("resetFilters")}</button>
         </div>`;
       return;
     }
@@ -2313,11 +2338,11 @@
               },
               label: (context) => {
                 const value = context.parsed.y;
-                if (value === null || value === undefined) return `${context.dataset.label}: no data`;
+                if (value === null || value === undefined) return `${context.dataset.label}${t("noDataSuffix")}`;
                 if (context.dataset.yAxisID === "y1") {
-                  return `Rain: ${formatNumber(value, 1)} mm`;
+                  return `${t("rainLabel")}: ${formatNumber(value, 1)} mm`;
                 }
-                return `River Flow: ${formatNumber(value, 1)} m³/s`;
+                return `${t("riverFlowLabel")}: ${formatNumber(value, 1)} m³/s`;
               },
             },
           },
@@ -2341,7 +2366,7 @@
             border: { display: false },
             title: {
               display: true,
-              text: "River Flow (m³/s)",
+              text: t("flowAxis"),
               color: "#64748b",
               font: { size: 9, weight: "600" },
               padding: { bottom: 2 },
@@ -2363,7 +2388,7 @@
             border: { display: false },
             title: {
               display: true,
-              text: "Rain (mm)",
+              text: t("rainAxis"),
               color: "#64748b",
               font: { size: 9, weight: "600" },
               padding: { bottom: 2 },
@@ -2384,17 +2409,17 @@
 
   function thresholdChipsHtml(station) {
     const marks = [
-      { key: "alert", label: "Alert", value: station.alertLevel },
-      { key: "minor", label: "Minor", value: station.minorFloodLevel },
-      { key: "major", label: "Major", value: station.majorFloodLevel },
+      { key: "alert", label: t("alertShort"), value: station.alertLevel },
+      { key: "minor", label: t("minorShort"), value: station.minorFloodLevel },
+      { key: "major", label: t("majorShort"), value: station.majorFloodLevel },
     ];
 
     if (!marks.some((mark) => isNum(mark.value))) {
-      return `<span class="threshold-chip is-empty">Gauge thresholds not published</span>`;
+      return `<span class="threshold-chip is-empty">${t("thresholdNotPublished")}</span>`;
     }
 
     return marks.map((mark) => `
-      <span class="threshold-chip ${mark.key}" title="${mark.label} gauge threshold — height in ${station.officialUnit}, not river flow">
+      <span class="threshold-chip ${mark.key}" title="${escapeHtml(t("thresholdChipTitle", { label: mark.label, unit: station.officialUnit }))}">
         <i></i>${mark.label} <b>${isNum(mark.value) ? `${mark.value.toFixed(1)} ${station.officialUnit}` : "—"}</b>
       </span>`).join("");
   }
@@ -2412,12 +2437,13 @@
       refs.chartStationRiver.title = line;
     }
     if (refs.chartStatusBadge) {
-      const meta = STATUS_META[station.status] || STATUS_META.unknown;
       refs.chartStatusBadge.className = `status-badge status-${station.status}`;
+      const label = statusLabel(station.status);
+      const full = `${label} — ${statusDesc(station.status)}`;
       refs.chartStatusBadge.innerHTML =
-        `<span class="dot"></span>${escapeHtml(meta.label)}`;
-      refs.chartStatusBadge.title = `${meta.label} — ${meta.desc}`;
-      refs.chartStatusBadge.setAttribute("aria-label", `${meta.label} — ${meta.desc}`);
+        `<span class="dot"></span>${escapeHtml(label)}`;
+      refs.chartStatusBadge.title = full;
+      refs.chartStatusBadge.setAttribute("aria-label", full);
     }
     if (refs.chartThresholds) {
       refs.chartThresholds.innerHTML = thresholdChipsHtml(station);
@@ -2430,12 +2456,11 @@
       if (refs.chartFallback) {
         refs.chartFallback.hidden = false;
         refs.chartFallback.innerHTML =
-          "<p><b>Chart library unavailable.</b> Check your connection and refresh.</p>";
+          `<p><b>${escapeHtml(t("chartFallbackShort"))}</b>${escapeHtml(t("chartFallbackRest"))}</p>`;
       }
       if (refs.chartLoading) refs.chartLoading.classList.add("is-hidden");
       if (refs.chartInsight) {
-        refs.chartInsight.textContent =
-          "Charts could not load. Gauge cards and the map still work.";
+        refs.chartInsight.textContent = t("chartCantLoad");
       }
       if (refs.trendChart) refs.trendChart.style.display = "none";
       return;
@@ -2454,17 +2479,17 @@
         if (refs.chartFallback) {
           refs.chartFallback.hidden = false;
           refs.chartFallback.innerHTML =
-            "<p><b>No live updates for this gauge.</b> River flow and rainfall data did not arrive. Water level readings are unaffected.</p>";
+            `<p><b>${escapeHtml(t("chartNoUpdatesGauge"))}</b>${escapeHtml(t("chartRainNoArrive"))}</p>`;
         }
         if (refs.chartInsight) {
           refs.chartInsight.textContent =
-            `${station.hasReading ? "Current water level available. " : "No current water level published. "}Live river flow and rain data are unavailable for this gauge.`;
+            `${station.hasReading ? t("currentLevelAvailable") : t("currentLevelMissing")}${t("telemetryUnavailableGauge")}`;
         }
       } else {
         if (refs.chartFallback) refs.chartFallback.hidden = true;
         if (refs.chartLoading) refs.chartLoading.classList.remove("is-hidden");
         if (refs.chartInsight) {
-          refs.chartInsight.textContent = "Loading live river flow and rain data…";
+          refs.chartInsight.textContent = t("chartLoading");
         }
       }
       updateChartSourceNote(station);
@@ -2478,7 +2503,7 @@
       refs.chartFallback.hidden = hasSeries;
       if (!hasSeries) {
         refs.chartFallback.innerHTML =
-          "<p><b>Live updates unavailable.</b> River flow and rainfall could not be loaded for this gauge.</p>";
+          `<p><b>${escapeHtml(t("chartUnavailable"))}</b></p>`;
       }
     }
 
@@ -2498,7 +2523,7 @@
     chart.data.datasets = [
       {
         type: "bar",
-        label: "River Flow",
+        label: t("riverFlowLabel"),
         data: discharge,
         yAxisID: "y",
         backgroundColor: "rgba(56, 189, 248, 0.42)",
@@ -2513,7 +2538,7 @@
       },
       {
         type: "line",
-        label: "Daily Rain",
+        label: t("dailyRain"),
         data: rain,
         yAxisID: "y1",
         borderColor: "#c4b5fd",
@@ -2542,16 +2567,18 @@
         const peakIndex = discharge.indexOf(peakDischarge);
         const peakDate = telemetry.dates[peakIndex]
           ? formatFullDate(telemetry.dates[peakIndex])
-          : "the forecast window";
-        parts.push(`Highest river flow ${formatNumber(peakDischarge, 1)} m³/s on ${peakDate}.`);
+          : t("forecastWindow");
+        parts.push(t("peakFlow", { v: formatNumber(peakDischarge, 1), d: peakDate }));
       }
       if (telemetry.rainOk) {
-        const rain24 = isNum(telemetry.rain24) ? `${formatNumber(telemetry.rain24, 1)} mm in the last 24 hours` : "24-hour rainfall unavailable";
-        parts.push(`Seven-day rain total ${formatNumber(telemetry.rain7, 1)} mm · ${rain24}.`);
+        const rain24 = isNum(telemetry.rain24)
+          ? t("rain24Label", { v: formatNumber(telemetry.rain24, 1) })
+          : t("rain24Missing");
+        parts.push(t("rainTotal", { v: formatNumber(telemetry.rain7, 1), r: rain24 }));
       }
-      if (!parts.length) parts.push("Live updates unavailable for this gauge.");
+      if (!parts.length) parts.push(t("chartBothUnavailable"));
       if (!station.hasReading) {
-        parts.push("No current water level is published, so no flood status is inferred.");
+        parts.push(t("noLevelInferred"));
       }
       refs.chartInsight.textContent = parts.join(" ");
     }
@@ -2565,21 +2592,21 @@
 
     if (!telemetry) {
       refs.chartSourceNote.innerHTML =
-        `<span class="source-dot is-warn"></span><span>${state.dataReady ? "No live data for this gauge" : "Connecting…"}</span>`;
+        `<span class="source-dot is-warn"></span><span>${escapeHtml(t(state.dataReady ? "noDataGauge" : "connecting"))}</span>`;
       return;
     }
     if (telemetry.floodOk && telemetry.rainOk) {
       refs.chartSourceNote.innerHTML =
-        `<span class="source-dot"></span><span>River flow (bars) · rain (line)</span>`;
+        `<span class="source-dot"></span><span>${escapeHtml(t("flowRainSource"))}</span>`;
     } else if (telemetry.floodOk) {
       refs.chartSourceNote.innerHTML =
-        `<span class="source-dot"></span><span>River flow (m³/s) · rainfall unavailable</span>`;
+        `<span class="source-dot"></span><span>${escapeHtml(t("flowOnlySource"))}</span>`;
     } else if (telemetry.rainOk) {
       refs.chartSourceNote.innerHTML =
-        `<span class="source-dot is-warn"></span><span>Rain only (mm) · river flow unavailable</span>`;
+        `<span class="source-dot is-warn"></span><span>${escapeHtml(t("rainOnlySource"))}</span>`;
     } else {
       refs.chartSourceNote.innerHTML =
-        `<span class="source-dot is-warn"></span><span>No live data for this gauge</span>`;
+        `<span class="source-dot is-warn"></span><span>${escapeHtml(t("noDataGauge"))}</span>`;
     }
   }
 
@@ -2874,7 +2901,7 @@
           "[LankaFlood] OpenFreeMap basemap unavailable — using OpenStreetMap raster tiles:",
           message
         );
-        setBasemapBadge(MAP_BASEMAP.fallbackLabel);
+        setBasemapBadge(t(MAP_BASEMAP.fallbackLabelKey));
         state.map.setStyle(buildRasterFallbackStyle());
       }, 2500);
     });
@@ -2895,7 +2922,7 @@
     state.map.on("load", () => {
       if (!state.map) return;
       state.mapReady = true;
-      if (!state.basemapFallback) setBasemapBadge(MAP_BASEMAP.label);
+      if (!state.basemapFallback) setBasemapBadge(t(MAP_BASEMAP.labelKey));
       applyHydroMapStyle();
 
       // MapLibre v4 defines the sky through setSky(), not a style layer.
@@ -3070,7 +3097,7 @@
           const id = reservoirHits[0]?.properties?.id;
           if (id) focusReservoir(id);
         } else {
-          state.reservoirPopup?.remove();
+          closeReservoirPopup();
         }
       });
 
@@ -3277,7 +3304,7 @@
     state.reservoirs.markers = Boolean(enabled);
     paintReservoirToggles();
     updateReservoirMapData();
-    if (!state.reservoirs.markers) state.reservoirPopup?.remove();
+    if (!state.reservoirs.markers) closeReservoirPopup();
   }
 
   function setReservoirOnlyActive(enabled) {
@@ -3290,8 +3317,8 @@
     if (refs.reservoirMarkerToggle) refs.reservoirMarkerToggle.checked = state.reservoirs.markers;
     if (refs.reservoirActiveLabel) {
       refs.reservoirActiveLabel.textContent = state.reservoirs.onlyActive
-        ? "Releasing water only"
-        : "All reported reservoirs";
+        ? t("resActiveOnly")
+        : t("resAll");
     }
   }
 
@@ -3585,9 +3612,7 @@
     state.fx.flood = Boolean(enabled);
     paintFxButtons();
     if (refs.floodFxBtn) {
-      refs.floodFxBtn.title = state.fx.flood
-        ? "Flood Zones on — rings show where water has reached alert or flood level"
-        : "Flood Zones off — flood rings paused";
+      refs.floodFxBtn.title = state.fx.flood ? t("floodZonesTitle") : t("floodZonesTitleOff");
     }
     if (!state.map || !state.mapReady) return;
     applyHydroMapStyle();
@@ -4055,14 +4080,15 @@
 
     if (refs.rainFxBtn) {
       let title;
+      const at = rain.station ? t("atStation", { s: rain.station }) : "";
       if (!state.fx.rain) {
-        title = "Rain Effect off — rain stopped";
+        title = t("rainEffectTitleOff");
       } else if (reducedMotion && raining) {
-        title = `Rain Effect paused for reduced motion · ${formatNumber(rain.mm, 1)} mm in the last 24 h${rain.station ? ` at ${rain.station}` : ""}`;
+        title = t("rainPausedReduced", { v: formatNumber(rain.mm, 1), at });
       } else if (raining) {
-        title = `Rain Effect on · ${formatNumber(rain.mm, 1)} mm in the last 24 h${rain.station ? ` at ${rain.station}` : ""}`;
+        title = t("rainOnAt", { v: formatNumber(rain.mm, 1), at });
       } else {
-        title = "Rain Effect on · no rain above 0.1 mm in the last 24 hours here";
+        title = t("rainOnNone");
       }
       refs.rainFxBtn.title = title;
     }
@@ -4083,7 +4109,7 @@
     if (state.map && state.mapReady) applyHydroMapStyle();
     if (!state.fx.rain) {
       stopRainFx();
-      if (refs.rainFxBtn) refs.rainFxBtn.title = "Rain Effect off — rain stopped";
+      if (refs.rainFxBtn) refs.rainFxBtn.title = t("rainEffectTitleOff");
       return;
     }
     updateRainFx();
@@ -4112,25 +4138,25 @@
       : "";
 
     const convertedNote = station.hasReading && station.convertedFromFeet && isNum(station.rawLevel)
-      ? `<span class="popup-converted">${station.rawLevel.toFixed(2)} ft high</span><span class="meta-sep" aria-hidden="true">·</span>`
+      ? `<span class="popup-converted">${t("ftHigh", { n: station.rawLevel.toFixed(2) })}</span><span class="meta-sep" aria-hidden="true">·</span>`
       : "";
     const readingBlock = station.hasReading
       ? `<p class="popup-reading-value">${station.officialLevel.toFixed(2)}<span>${escapeHtml(station.officialUnit)}</span></p>
          <p class="popup-reading-meta">
            ${convertedNote}
-           <span>Updated ${escapeHtml(formatUpdatedAt(station.observedAt))}</span>
+           <span>${escapeHtml(t("updated", { t: formatUpdatedAt(station.observedAt) }))}</span>
          </p>`
-      : `<p class="popup-none">No Live Update</p>
-         <p class="popup-reading-meta">No verified reading is published. No level is estimated.</p>`;
+      : `<p class="popup-none">${t("unknown")}</p>
+         <p class="popup-reading-meta">${t("popupNoVerified")}</p>`;
 
     const thresholdRow = [station.alertLevel, station.minorFloodLevel, station.majorFloodLevel].some(isNum)
       ? `<div class="popup-thresholds">
-          <span>Alert <b>${isNum(station.alertLevel) ? station.alertLevel.toFixed(1) : "—"}</b></span>
-          <span>Minor <b>${isNum(station.minorFloodLevel) ? station.minorFloodLevel.toFixed(1) : "—"}</b></span>
-          <span>Major <b>${isNum(station.majorFloodLevel) ? station.majorFloodLevel.toFixed(1) : "—"}</b></span>
-          <span>unit <b>${escapeHtml(station.officialUnit)}</b></span>
+          <span>${t("alertShort")} <b>${isNum(station.alertLevel) ? station.alertLevel.toFixed(1) : "—"}</b></span>
+          <span>${t("minorShort")} <b>${isNum(station.minorFloodLevel) ? station.minorFloodLevel.toFixed(1) : "—"}</b></span>
+          <span>${t("majorShort")} <b>${isNum(station.majorFloodLevel) ? station.majorFloodLevel.toFixed(1) : "—"}</b></span>
+          <span>${t("unit")} <b>${escapeHtml(station.officialUnit)}</b></span>
         </div>`
-      : `<div class="popup-thresholds"><span>Gauge thresholds not published</span></div>`;
+      : `<div class="popup-thresholds"><span>${t("thresholdNotPublished")}</span></div>`;
 
     return `<div class="map-popup status-${station.status}${cardRain ? " has-rain-fx" : ""}${cardFlood ? " has-flood-fx" : ""}" data-rain24="${rain24Value !== null ? rain24Value : ""}">
       <div class="popup-head">
@@ -4141,31 +4167,31 @@
         ${statusBadgeHtml(station.status)}
       </div>
       <div class="popup-reading${station.hasReading ? " has-reading" : ""}${cardFlood ? " has-flood-fx" : ""}">
-        <p class="popup-reading-label">Current Water Level</p>
+        <p class="popup-reading-label">${t("currentLevel")}</p>
         ${readingBlock}
         ${floodFx}
       </div>
       <div class="popup-telemetry">
         <div class="popup-tel">
-          <span class="popup-tel-label">River Flow</span>
+          <span class="popup-tel-label">${t("riverFlow")}</span>
           <strong class="popup-tel-value">${discharge}</strong>
         </div>
         <div class="popup-tel">
-          <span class="popup-tel-label">Rain (Last 24h)</span>
+          <span class="popup-tel-label">${t("rain24")}</span>
           <strong class="popup-tel-value">${rain24}</strong>
         </div>
         <div class="popup-tel">
-          <span class="popup-tel-label">7-Day Rain Forecast</span>
+          <span class="popup-tel-label">${t("rain7")}</span>
           <strong class="popup-tel-value">${rain7}</strong>
         </div>
       </div>
       ${thresholdRow}
-      <div class="popup-areas" aria-label="Affected towns">
+      <div class="popup-areas" aria-label="${t("affectedAreas")}">
         ${station.affectedAreas.map((area) => `<span class="popup-area">${escapeHtml(area)}</span>`).join("")}
       </div>
       <div class="popup-links">
-        <a href="${OFFICIAL_PORTALS.irrigation}" target="_blank" rel="noopener">Irrigation Dept ↗</a>
-        <a href="${OFFICIAL_PORTALS.dmc}" target="_blank" rel="noopener">DMC ↗</a>
+        <a href="${OFFICIAL_PORTALS.irrigation}" target="_blank" rel="noopener">${t("irrigationShort")}</a>
+        <a href="${OFFICIAL_PORTALS.dmc}" target="_blank" rel="noopener">${t("dmcShort")}</a>
       </div>
     </div>`;
   }
@@ -4468,7 +4494,7 @@
     if (!station) return;
 
     state.selectedId = station.id;
-    state.reservoirPopup?.remove();
+    closeReservoirPopup();
     paintSelectedCards();
     updateChart(station);
     updateMapData();
@@ -4512,7 +4538,7 @@
       essential: true,
     });
     state.popup?.remove();
-    state.reservoirPopup?.remove();
+    closeReservoirPopup();
   }
 
   /* ===========================================================================
@@ -4550,7 +4576,7 @@
     updateUserLocation();
     refreshStations();
     renderAll();
-    if (!silent) showToast("Near me sorting cleared.");
+    if (!silent) showToast(t("nearCleared"));
   }
 
   function handleNearMe() {
@@ -4560,7 +4586,7 @@
     }
 
     if (!("geolocation" in navigator)) {
-      showToast("This browser does not support location. Use district or town search instead.", { error: true });
+      showToast(t("locationUnsupported"), { error: true });
       return;
     }
 
@@ -4592,10 +4618,10 @@
         const nearest = getVisibleStations()[0];
         if (nearest && isNum(nearest.distanceKm)) {
           showToast(
-            `Near me on — nearest gauge ${nearest.station} (${formatNumber(nearest.distanceKm, 1)} km away), sorted by distance.`
+            t("nearFound", { s: nearest.station, d: formatNumber(nearest.distanceKm, 1) })
           );
         } else {
-          showToast("Location found. Clear filters to see the nearest gauges.", { duration: 4200 });
+          showToast(t("nearClear"), { duration: 4200 });
         }
       },
       (error) => {
@@ -4603,12 +4629,8 @@
           refs.nearMeBtn.classList.remove("is-loading");
           refs.nearMeBtn.disabled = false;
         }
-        const messages = {
-          1: "Location permission denied. Use district or town search instead.",
-          2: "Your location is unavailable right now. Try again or use district search.",
-          3: "Location request timed out. Try again or use district search.",
-        };
-        showToast(messages[error.code] || "Could not read your location.", { error: true, duration: 4200 });
+        const messages = { 1: "err1", 2: "err2", 3: "err3" };
+        showToast(t(messages[error.code] || "errOther"), { error: true, duration: 4200 });
       },
       { enableHighAccuracy: false, maximumAge: 300000, timeout: 12000 }
     );
@@ -4669,11 +4691,11 @@
       state.autoRefresh = event.target.checked;
       scheduleAutoRefresh();
       const label = refs.autoRefreshToggle.closest(".auto-refresh")?.querySelector(".auto-refresh-label");
-      if (label) label.textContent = state.autoRefresh ? "Auto 15m" : "Auto off";
+      if (label) label.textContent = state.autoRefresh ? t("auto15m") : t("autoOffLabel");
       showToast(
         state.autoRefresh
-          ? `Auto-refresh on — telemetry updates every ${CONFIG.REFRESH_MINUTES} minutes.`
-          : "Auto-refresh off. Use Refresh Data when you want new telemetry."
+          ? t("autoOn", { n: CONFIG.REFRESH_MINUTES })
+          : t("autoOff")
       );
     });
 
@@ -4798,7 +4820,7 @@
       state.offlineCacheUsed = false;
       state.offlineCacheSavedAt = null;
       hideOfflineBanner();
-      showToast("Connection restored — refreshing live data.");
+      showToast(t("restored"));
       loadAllData();
       loadReservoirs();
     });
@@ -4813,11 +4835,11 @@
       if (!state.dataReady) return;
       setLiveBadge(
         "offline",
-        "Live data unavailable",
-        "You are offline. Water level readings from the last update remain visible."
+        t("liveOfflineTitle"),
+        t("liveOfflineDesc")
       );
       showToast(
-        "You are offline. Live river and rain data cannot refresh, but water level readings remain visible.",
+        t("offlineToast"),
         { error: true, duration: 4200 }
       );
     });
@@ -4904,6 +4926,34 @@
     setReservoirMarkers: (enabled) => setReservoirMarkers(Boolean(enabled)),
     setReservoirOnlyActive: (enabled) => setReservoirOnlyActive(Boolean(enabled)),
   };
+
+  // Language changes are UI-only: re-render from data already in memory and
+  // refresh any open popup in place. No fetch, no map flyTo, no zoom/center reset.
+  window.addEventListener("lankaflood:languagechange", () => {
+    if (!I18N) return;
+
+    populateFilters();
+    renderAll();
+    renderReservoirs();
+    paintFxButtons();
+    paintReservoirToggles();
+    updateLiveBadge();
+
+    if (refs.floodFxBtn) {
+      refs.floodFxBtn.title = state.fx.flood ? t("floodZonesTitle") : t("floodZonesTitleOff");
+    }
+    if (state.fx.rain) updateRainFx();
+    else if (refs.rainFxBtn) refs.rainFxBtn.title = t("rainEffectTitleOff");
+    if (state.basemapFallback) setBasemapBadge(t(MAP_BASEMAP.fallbackLabelKey));
+    else setBasemapBadge(t(MAP_BASEMAP.labelKey));
+
+    updateMapPopup();
+    updateReservoirPopup();
+
+    // Re-apply after dynamic markup is rebuilt so bilingual spans and RTL
+    // isolation rules cover the new cards, popups and filter labels too.
+    I18N.applyStaticTranslations();
+  });
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init, { once: true });

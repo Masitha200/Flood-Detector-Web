@@ -17,6 +17,10 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Sinhala:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
+  <!-- Multi-script UI fonts (web-safe fallbacks are declared in style.css) -->
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
 
   <!-- Keyless 3D map -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
@@ -77,6 +81,17 @@
       </div>
 
       <div class="header-actions">
+        <!-- Compact multi-language picker -->
+        <div id="langPicker" class="lang-picker" aria-label="Language selector">
+          <button id="langTrigger" class="lang-trigger" type="button" aria-haspopup="listbox"
+            aria-expanded="false" aria-label="Select language">
+            <span class="lang-globe" aria-hidden="true">🌐</span>
+            <span id="langCode" class="lang-code">EN</span>
+            <span class="lang-caret" aria-hidden="true">▾</span>
+          </button>
+          <div id="langMenu" class="lang-menu" role="listbox" aria-label="Languages" hidden></div>
+        </div>
+
         <div class="status-cluster">
           <span id="liveBadge" class="live-badge is-loading" title="Live data status">
             <i class="live-dot" aria-hidden="true"></i>
@@ -597,6 +612,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 

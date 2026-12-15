@@ -2,7 +2,7 @@
 
 **ශ්‍රී ලංකා ප්‍රදේශ අනුව ගංගා හා 3D ගංවතුර නිරීක්ෂණය**
 
-A responsive, bilingual (English + Sinhala) Sri Lanka river and flood dashboard: a keyless MapLibre GL **3D map**, live Open-Meteo discharge and rainfall, official gauge readings when they are published, area-by-area filtering and a 7-day Chart.js outlook.
+A responsive, multilingual Sri Lanka river and flood dashboard: a keyless MapLibre GL **3D map**, live Open-Meteo discharge and rainfall, official gauge readings when they are published, area-by-area filtering and a 7-day Chart.js outlook. A compact `🌐` picker switches the interface between English, Sinhala and 14 other languages without touching the data or map camera.
 
 > **Informational monitor only.** This is not an official warning service. Always follow the Irrigation Department of Sri Lanka, the Disaster Management Centre (DMC) and the Department of Meteorology for official alerts.
 
@@ -23,11 +23,20 @@ python -m http.server 4173
 
 Serve over HTTP when you want the official gauge feed to load: browsers block `fetch("official-levels.json")` from `file://` pages.
 
+### Languages
+
+The `🌐` trigger in the sticky header opens a compact dark-glass popover with native-script names and ISO codes:
+
+`en` English · `si` සිංහල · `ta` தமிழ் · `hi` हिन्दी · `bn` বাংলা · `ar` العربية · `zh` 中文 · `ja` 日本語 · `ko` 한국어 · `es` Español · `fr` Français · `de` Deutsch · `pt` Português · `ru` Русский · `id` Bahasa Indonesia · `th` ไทย.
+
+The selected code is stored in `localStorage` as `lankaflood_lang`; on a first visit the browser language is used when it matches a supported code, otherwise `en`. Switching language is UI-only: it re-renders visible labels, cards and open map popups immediately from data already in memory, with no API refetch and no map zoom/center reset. Arabic sets `dir="rtl"` for text while numbers, units, status badges and the map canvas stay LTR-isolated. Any missing translation key falls back safely to `en`.
+
 | File | Purpose |
 | --- | --- |
-| `index.html` | Semantic shell, bilingual labels, CDN map/chart libraries |
+| `index.html` | Semantic shell, English + Sinhala fallback labels, CDN map/chart libraries |
 | `style.css` | Clean dark-slate design system, airy panels, MapLibre skin, responsive rules |
-| `app.js` | Station dataset, waterlevels.lk gauge loaders (levels + reservoir releases), Open-Meteo telemetry, filters/GPS, Chart.js, MapLibre |
+| `i18n.js` | Centralized `I18N` dictionary, 16-language globe picker, RTL support, static-text translation and safe `t()` fallback |
+| `app.js` | Station dataset, waterlevels.lk gauge loaders (levels + reservoir releases), Open-Meteo telemetry, filters/GPS, Chart.js, MapLibre, dynamic `t()` labels |
 | `official-levels.json` | Fallback gauge-level feed you maintain (ships with `null` readings) |
 
 ---
@@ -104,6 +113,7 @@ Reservoir values are a separate reported-data lane and are never mixed with gaug
 - **7-day Chart.js outlook** — discharge bars (`m³/s`) and rainfall line (`mm`) on dual axes, with gauge thresholds shown as clearly separated chips.
 - **Operations UI** — live telemetry badge, last-updated clock, manual **Refresh Data**, **auto-refresh every 15 minutes** with an ON/OFF toggle, Sri Lanka local time, toast notifications, skeleton/shimmer loading, staggered card entrances and reduced-motion support.
 - **Official links** on every card and popup to the Irrigation Department and DMC.
+- **16-language globe selector** — compact `🌐 EN ▾` dark-glass popover with native-script labels, keyboard/click-outside support, persisted choice, safe `en` fallback and clean RTL handling.
 - **Responsive and accessible** — 320 px phones to wide desktop boards, keyboard-selectable cards, `aria-pressed` pills, skip link, visible focus states; Lighthouse 100 accessibility / best-practices / SEO at the time of writing.
 
 ---
@@ -331,6 +341,7 @@ Theme tokens (`--hydro`, `--normal`, `--alert`, `--minor`, `--major`, `--bg`, �
 - **Offline:** a successful load is snapshotted to `localStorage`. If the app opens offline or an API times out, the last saved gauge, weather and reservoir data is restored with a bilingual **Offline / Weak Signal Mode** banner showing how long ago it was saved. The banner clears on the next successful poll or when the browser returns online. The badge separately reports live telemetry state, and nothing is estimated.
 - **Attribution:** keep the OpenStreetMap/OpenFreeMap attribution on the map and credit Open-Meteo for GloFAS discharge and rainfall.
 - **Accessibility:** interactive cards support `Enter`/`Space`, filter pills are buttons with `aria-pressed`, the map has an accessible name, focus rings are visible, and motion respects `prefers-reduced-motion`.
+- **Localization:** add or edit keys in `I18N.en` first; every other language falls back to the English string for a missing key. Translation never changes numbers, units, timestamps, station/reservoir IDs or feed values.
 
 ---
 
