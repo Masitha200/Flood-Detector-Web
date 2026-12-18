@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://masitha200.github.io/Flood-Detector-Web/sitemap.xml
+Sitemap: https://floodmonitor-three.vercel.app/sitemap.xml
