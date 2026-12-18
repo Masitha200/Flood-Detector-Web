@@ -1544,7 +1544,7 @@
     const day = r.readingDay ? formatFullDate(r.readingDay) : t("notListed");
     const source = r.source ? escapeHtml(r.source) : t("resSourceMissing");
 
-    return `<article class="reservoir-card status-${r.status}" role="listitem" data-reservoir-card="${escapeHtml(r.id)}">
+    return `<article class="reservoir-card status-${r.status}" role="listitem" data-reveal data-reservoir-card="${escapeHtml(r.id)}">
       <div class="reservoir-card-head">
         <div class="reservoir-title-wrap">
           <h3 class="reservoir-name">${escapeHtml(r.name)}</h3>
@@ -2204,7 +2204,7 @@
     const moreAreas = areas.length - visibleAreas.length;
     return `
       <article class="station-card status-${station.status}${selected ? " is-selected" : ""}"
-        style="--i:${index}" data-station-id="${station.id}" role="button" tabindex="0"
+        style="--i:${index}" data-reveal data-station-id="${station.id}" role="button" tabindex="0"
         aria-pressed="${selected}">
         <header class="card-head">
           <div class="card-title-wrap">
@@ -4852,11 +4852,105 @@
   }
 
   /* ===========================================================================
-     13. BOOT
+     13. UI-only scroll-chapter reveal hook
+     No telemetry, storage, fetch, station or map state is read or changed here.
+     =========================================================================== */
+  let revealObserver = null;
+  let revealTicking = false;
+
+  function revealInView() {
+    revealTicking = false;
+    if (document.documentElement.dataset.motion === "lite") return;
+    document.querySelectorAll("[data-reveal]:not(.is-revealed)").forEach((target) => {
+      if (target.getBoundingClientRect().top < window.innerHeight * 0.92) {
+        target.classList.add("is-revealed");
+        if (revealObserver) revealObserver.unobserve(target);
+      }
+    });
+  }
+
+  function isLiteRequested(motionQuery) {
+    return Boolean(
+      (motionQuery && motionQuery.matches) ||
+      new URLSearchParams(window.location.search).has("lite") ||
+      (navigator.connection && navigator.connection.saveData)
+    );
+  }
+
+  function resetReveals() {
+    document.documentElement.classList.remove("motion-ready");
+    if (revealObserver) {
+      revealObserver.disconnect();
+      revealObserver = null;
+    }
+    document.querySelectorAll("[data-reveal]").forEach((target) => {
+      target.classList.remove("is-revealed");
+    });
+  }
+
+  function syncReveals() {
+    const root = document.documentElement;
+    const motionQuery = window.matchMedia
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+    if (isLiteRequested(motionQuery)) {
+      root.dataset.motion = "lite";
+      resetReveals();
+      return;
+    }
+
+    root.dataset.motion = "full";
+    root.classList.add("motion-ready");
+    if (!revealObserver && "IntersectionObserver" in window) {
+      revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-revealed");
+          revealObserver.unobserve(entry.target);
+        });
+      }, { threshold: 0.12 });
+    }
+    document.querySelectorAll("[data-reveal]").forEach((target) => {
+      if (revealObserver) revealObserver.observe(target);
+    });
+    revealInView();
+  }
+
+  function initUIReveal() {
+    const motionQuery = window.matchMedia
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+    if (motionQuery) {
+      const onMotionChange = () => syncReveals();
+      if (motionQuery.addEventListener) motionQuery.addEventListener("change", onMotionChange);
+      else if (motionQuery.addListener) motionQuery.addListener(onMotionChange);
+    }
+
+    window.addEventListener("scroll", () => {
+      if (!revealTicking) {
+        revealTicking = true;
+        window.requestAnimationFrame(revealInView);
+      }
+    }, { passive: true });
+
+    if ("MutationObserver" in window) {
+      const observer = new MutationObserver(() => syncReveals());
+      ["stationGrid", "reservoirList"].forEach((id) => {
+        const host = document.getElementById(id);
+        if (host) observer.observe(host, { childList: true });
+      });
+    }
+
+    syncReveals();
+  }
+
+  /* ===========================================================================
+     14. BOOT
      =========================================================================== */
   function init() {
     if (refs.footerYear) refs.footerYear.textContent = String(new Date().getFullYear());
 
+    initUIReveal();
     updateClock();
     window.setInterval(updateClock, 30000);
 

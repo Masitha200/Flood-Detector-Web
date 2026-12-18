@@ -25,7 +25,7 @@ Serve over HTTP when you want the official gauge feed to load: browsers block `f
 
 ### Languages
 
-The `🌐` trigger in the sticky header opens a compact dark-glass popover with native-script names and ISO codes:
+The `🌐` trigger in the floating dark-glass header pill opens a compact popover with native-script names and ISO codes:
 
 `en` English · `si` සිංහල · `ta` தமிழ் · `hi` हिन्दी · `bn` বাংলা · `ar` العربية · `zh` 中文 · `ja` 日本語 · `ko` 한국어 · `es` Español · `fr` Français · `de` Deutsch · `pt` Português · `ru` Русский · `id` Bahasa Indonesia · `th` ไทย.
 
@@ -34,7 +34,7 @@ The selected code is stored in `localStorage` as `lankaflood_lang`; on a first v
 | File | Purpose |
 | --- | --- |
 | `index.html` | Semantic shell, English + Sinhala fallback labels, CDN map/chart libraries |
-| `style.css` | Clean dark-slate design system, airy panels, MapLibre skin, responsive rules |
+| `style.css` | Cinematic dark-twilight design system, chapter framing, glass navigation, MapLibre skin, responsive rules |
 | `i18n.js` | Centralized `I18N` dictionary, 16-language globe picker, RTL support, static-text translation and safe `t()` fallback |
 | `app.js` | Station dataset, waterlevels.lk gauge loaders (levels + reservoir releases), Open-Meteo telemetry, filters/GPS, Chart.js, MapLibre, dynamic `t()` labels |
 | `official-levels.json` | Fallback gauge-level feed you maintain (ships with `null` readings) |
@@ -131,11 +131,12 @@ These are entirely client-side and reuse the existing data lanes; none of them e
 
 ## Layout and design system
 
-The interface is a clean, airy dark-slate dashboard built from a small token set at the top of `style.css`:
+The interface is a cinematic dark-twilight dashboard built from a small token set at the top of `style.css`:
 
-- **Palette** — page `#0b1120`, cards `#111827`, raised surfaces `#1e293b`, inset panels `#0f172a`, hairline borders `rgba(255,255,255,0.08)`. Status colours stay semantic: teal-green normal, amber alert, orange minor, red major.
-- **Rhythm** — 20 px gaps between cards and sections, generous panel padding, 16 px card radius, one subtle shadow, short 160–220 ms transitions. Numbers use tabular figures.
-- **Page order** — official-links strip → sticky header (live badge, auto-refresh, clock, refresh) → hero with the accuracy card → four KPI cards → filter panel → map + discharge chart → reservoir releases → station grid → data rules → footer.
+- **Palette** — indigo night `#080814`, raised ink `#121127`, inset `#0c0b1a`, coral `#e0765b` and amber `#f0b45e` horizon accents. Sections use full-bleed indigo→coral dusk gradients, condensed display type and translucent glass surfaces; status colours remain semantic and data values remain source-driven.
+- **Rhythm** — full-viewport hero and chapter framing, horizontally scrollable 44 px header tabs, 15 px card grids, soft radii and GPU-composited opacity/transform reveals. A bottom scroll cue marks the hero.
+- **Page order** — official-links strip → floating dark-glass header pill (section tabs, live badge, auto-refresh, clock, language picker, refresh) → hero with the accuracy card → collapsible left telemetry drawer (KPI cards + filter panel) beside the map + discharge chart → reservoir releases → station grid → data rules → footer. The map legend is anchored bottom-right.
+- **Motion safety** — editorial parallax and reveals are skipped when `prefers-reduced-motion` is set, when `?lite` is present or when the browser requests save-data. Telemetry, map interactions, FX toggles and data rendering are unchanged.
 
 Each **station card** follows one anatomy:
 

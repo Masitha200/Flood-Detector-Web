@@ -7,10 +7,10 @@
   <title>LankaFlood Monitor — Sri Lanka Area-by-Area River &amp; 3D Flood Dashboard</title>
   <meta name="description"
     content="Bilingual Sri Lanka flood dashboard: official river gauge readings when published, live Open-Meteo river discharge and rainfall, area-by-area filtering and a keyless MapLibre 3D map. No API keys." />
-  <meta name="theme-color" content="#0b1120" />
+  <meta name="theme-color" content="#0a0a18" />
   <meta name="color-scheme" content="dark" />
   <link rel="icon"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M32 12c8 10 14 17.5 14 25a14 14 0 0 1-28 0c0-7.5 6-15 14-25Z' fill='%2338bdf8'/%3E%3Cpath d='M18 42c4-3 8-3 12 0s8 3 12 0 6-2 8-1' fill='none' stroke='%230b1220' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23121127'/%3E%3Cpath d='M32 12c8 10 14 17.5 14 25a14 14 0 0 1-28 0c0-7.5 6-15 14-25Z' fill='%23d58a62'/%3E%3Cpath d='M18 42c4-3 8-3 12 0s8 3 12 0 6-2 8-1' fill='none' stroke='%23080814' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -21,6 +21,88 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
+  <!-- Condensed editorial display face for chapter typography -->
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&display=swap"
+    rel="stylesheet" />
+
+  <!-- UI-only motion mode. No telemetry, storage keys or data are touched. -->
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      const lite = reduced ||
+        new URLSearchParams(window.location.search).has("lite") ||
+        Boolean(navigator.connection && navigator.connection.saveData);
+      root.dataset.motion = lite ? "lite" : "full";
+
+      const init = () => {
+        const tabs = [...document.querySelectorAll(".top-tab")];
+        const sections = tabs
+          .map((tab) => document.querySelector(tab.getAttribute("href")))
+          .filter(Boolean)
+          .sort((a, b) => (
+            a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+          ));
+        let ticking = false;
+        let lastActiveId = null;
+
+        const update = () => {
+          ticking = false;
+          if (root.dataset.motion !== "lite") {
+            const progress = Math.min(window.scrollY || window.pageYOffset || 0, 720);
+            root.style.setProperty("--hero-shift", `${(progress * 0.12).toFixed(1)}px`);
+            root.style.setProperty("--hero-fade", (1 - Math.min(progress / 720, 0.72)).toFixed(3));
+          }
+
+          let active = sections[0];
+          sections.forEach((section) => {
+            if (section.getBoundingClientRect().top <= 140) active = section;
+          });
+          if (active && active.id !== lastActiveId) {
+            lastActiveId = active.id;
+            const rail = tabs[0]?.parentElement;
+            tabs.forEach((tab) => {
+              const on = tab.getAttribute("href") === `#${active.id}`;
+              tab.classList.toggle("is-active", on);
+              if (on) tab.setAttribute("aria-current", "page");
+              else tab.removeAttribute("aria-current");
+            });
+            const activeTab = tabs.find((tab) => tab.getAttribute("href") === `#${active.id}`);
+            if (rail && activeTab && rail.scrollWidth > rail.clientWidth) {
+              /* Geometry-based centring works in both LTR and RTL. offsetLeft is
+                 relative to the positioned pill, not the scrolling rail, and RTL
+                 uses negative scrollLeft values. */
+              const railBox = rail.getBoundingClientRect();
+              const tabBox = activeTab.getBoundingClientRect();
+              const shift = railBox.left + (railBox.width - tabBox.width) / 2 - tabBox.left;
+              const max = rail.scrollWidth - rail.clientWidth;
+              const rtl = getComputedStyle(rail).direction === "rtl";
+              const minScroll = rtl ? -max : 0;
+              const maxScroll = rtl ? 0 : max;
+              /* RTL scrollLeft grows toward 0; LTR grows away from it. */
+              const next = rail.scrollLeft + (rtl ? shift : -shift);
+              const left = Math.max(minScroll, Math.min(maxScroll, next));
+              rail.scrollTo({ left, behavior: root.dataset.motion === "lite" ? "auto" : "smooth" });
+            }
+          }
+        };
+
+        window.addEventListener("scroll", () => {
+          if (!ticking) {
+            ticking = true;
+            window.requestAnimationFrame(update);
+          }
+        }, { passive: true });
+        update();
+      };
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init, { once: true });
+      } else {
+        init();
+      }
+    })();
+  </script>
 
   <!-- Keyless 3D map -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
@@ -32,9 +114,9 @@
       theme: {
         extend: {
           colors: {
-            ink: "#0b1120",
-            panel: "#111827",
-            hydro: "#38bdf8",
+            ink: "#080814",
+            panel: "#121127",
+            hydro: "#d58a62",
           },
           fontFamily: {
             sans: ["Inter", "Noto Sans Sinhala", "system-ui", "sans-serif"],
@@ -80,7 +162,15 @@
         </div>
       </div>
 
+      <nav class="top-tabs" aria-label="Dashboard sections">
+        <a class="top-tab" href="#find-area">Find your area</a>
+        <a class="top-tab is-active" href="#monitor" aria-current="page">3D Flood Map</a>
+        <a class="top-tab" href="#reservoir-section">Reservoirs Releasing Water</a>
+        <a class="top-tab" href="#data-rules">Where the numbers come from</a>
+      </nav>
+
       <div class="header-actions">
+        <span class="header-divider" aria-hidden="true"></span>
         <!-- Compact multi-language picker -->
         <div id="langPicker" class="lang-picker" aria-label="Language selector">
           <button id="langTrigger" class="lang-trigger" type="button" aria-haspopup="listbox"
@@ -137,23 +227,25 @@
       </div>
     </section>
 
-    <!-- Hero -->
-    <section class="shell hero">
+    <!-- Chapter 01 — Hero -->
+    <section id="chapter-hero" class="chapter shell hero" data-chapter="01" data-reveal
+      aria-label="LankaFlood Monitor introduction">
       <div class="hero-copy">
-        <p class="eyebrow"><span></span> Live open data · free to use · no invented readings</p>
+        <p class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span><b class="chapter-no"
+            aria-hidden="true">01</b> Live open data · free to use · no invented readings</p>
         <h2>Every station, every district —<br class="hidden md:block" /> one honest flood picture.</h2>
-        <p class="hero-lede">
+        <p class="hero-lede" data-reveal>
           Current water levels appear only when they are officially published. River flow and local rainfall
           update live and are always labelled — never turned into made-up water levels.
         </p>
-        <div class="hero-badges">
+        <div class="hero-badges" data-reveal>
           <span class="hero-chip"><b>0</b> API keys</span>
           <span class="hero-chip"><b id="heroGaugeCount">0</b>/16 live stations</span>
           <span class="hero-chip"><b>3D</b> map view</span>
         </div>
       </div>
 
-      <aside class="accuracy-card" aria-label="Data accuracy rules">
+      <aside class="accuracy-card" aria-label="Data accuracy rules" data-reveal>
         <div class="accuracy-head">
           <span class="accuracy-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
@@ -171,10 +263,84 @@
         </ul>
         <a class="accuracy-link" href="#data-rules">How the data works →</a>
       </aside>
+
+      <span class="scroll-cue" aria-hidden="true"><i></i></span>
     </section>
 
-    <!-- KPI summary -->
-    <section class="shell kpi-grid" aria-label="Filtered summary">
+    <!-- Chapter 02 — Live Map Command -->
+    <section id="chapter-map" class="chapter map-command" data-chapter="02" data-reveal
+      aria-label="Live map command">
+      <div class="shell dashboard-layout">
+
+      <div class="dashboard-main">
+        <!-- Map -->
+        <section id="monitor" class="monitor-grid" aria-label="3D flood map">
+          <article class="panel map-panel">
+        <div class="panel-head">
+          <div class="min-w-0">
+            <h2 class="panel-title">3D Flood Map <span class="title-si" lang="si">3D ගංවතුර සිතියම</span></h2>
+            <p class="panel-sub">Tap a gauge to see details and fly to its location</p>
+          </div>
+          <div class="map-controls">
+            <div class="segmented" role="group" aria-label="Map view mode">
+              <button id="view3dBtn" class="is-active" type="button" aria-pressed="true">3D Tilt</button>
+              <button id="view2dBtn" type="button" aria-pressed="false">Flat 2D</button>
+            </div>
+            <button id="floodFxBtn" class="btn-ghost fx-toggle is-active" type="button" aria-pressed="true"
+              title="Flood Zones on — rings show where water has reached alert or flood level">
+              <span class="fx-dot" aria-hidden="true"></span>Flood Zones
+            </button>
+            <button id="rainFxBtn" class="btn-ghost fx-toggle is-active" type="button" aria-pressed="true"
+              title="Rain Effect on — rain streaks follow the latest 24-hour rainfall">
+              <span class="fx-dot" aria-hidden="true"></span>Rain Effect
+            </button>
+            <button id="mapResetBtn" class="btn-ghost" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7" />
+                <path d="M3 4v5h5" />
+              </svg>
+              Reset Sri Lanka
+            </button>
+          </div>
+        </div>
+
+        <div class="map-shell">
+          <div id="map" role="application" aria-label="Interactive map of Sri Lankan river gauges"></div>
+          <canvas id="rainFxCanvas" class="rain-fx" aria-hidden="true"></canvas>
+          <div class="map-topline" aria-hidden="true">
+            <span class="map-live"><i></i> <span id="mapBasemapBadge">Live 3D map · no login needed</span></span>
+          </div>
+          <div class="map-legend" aria-label="Map legend">
+            <span title="Normal — Safe level"><i class="legend-dot is-normal"></i>Normal</span>
+            <span title="Alert — Water rising, stay watchful"><i class="legend-dot is-alert"></i>Alert</span>
+            <span title="Minor Flood — Low areas may flood"><i class="legend-dot is-minor"></i>Minor Flood</span>
+            <span title="Major Flood — High flood danger"><i class="legend-dot is-major"></i>Major Flood</span>
+            <span title="No Live Update — waiting for a new reading"><i class="legend-dot is-unknown"></i>No Live
+              Update</span>
+            <span title="Reservoir water is overflowing the spillway"><i class="legend-dot is-res-spill"></i>Reservoir
+              overflowing</span>
+            <span title="Reservoir is releasing water through gates or outlets"><i
+                class="legend-dot is-res-release"></i>Releasing water</span>
+          </div>
+          <div id="mapFallback" class="map-fallback" hidden>
+            <p><b>Map could not start.</b> WebGL is unavailable in this browser. Station cards and charts still work.
+            </p>
+          </div>
+        </div>
+      </article>
+
+          </section>
+        </div>
+
+        <details class="telemetry-drawer" open>
+        <summary>
+          <span class="drawer-handle-title">Filtered summary</span>
+          <span class="drawer-handle-meta">Find your area</span>
+        </summary>
+        <div class="drawer-body">
+          <!-- KPI summary -->
+          <section class="kpi-grid" aria-label="Filtered summary">
       <article class="kpi-card accent-hydro">
         <div class="kpi-top">
           <p class="kpi-label">Water Level Stations <span class="kpi-label-si" lang="si">මිනුම් ස්ථාන</span></p>
@@ -216,9 +382,9 @@
       </article>
     </section>
 
-    <!-- Filters -->
-    <section class="shell">
-      <div class="panel filters-panel">
+          <!-- Filters -->
+          <section id="find-area" class="filters-section">
+            <div class="panel filters-panel">
         <div class="filters-head">
           <div>
             <h2 class="panel-title">Find your area <span class="title-si" lang="si">ඔබේ ප්‍රදේශය සොයන්න</span></h2>
@@ -295,67 +461,17 @@
           </div>
           <p id="filterSummary" class="filter-summary">Showing all 16 stations</p>
         </div>
+            </div>
+          </section>
+        </div>
+      </details>
       </div>
     </section>
 
-    <!-- Map + chart -->
-    <section class="shell monitor-grid" aria-label="3D flood map and river flow forecast">
-      <article class="panel map-panel">
-        <div class="panel-head">
-          <div class="min-w-0">
-            <h2 class="panel-title">3D Flood Map <span class="title-si" lang="si">3D ගංවතුර සිතියම</span></h2>
-            <p class="panel-sub">Tap a gauge to see details and fly to its location</p>
-          </div>
-          <div class="map-controls">
-            <div class="segmented" role="group" aria-label="Map view mode">
-              <button id="view3dBtn" class="is-active" type="button" aria-pressed="true">3D Tilt</button>
-              <button id="view2dBtn" type="button" aria-pressed="false">Flat 2D</button>
-            </div>
-            <button id="floodFxBtn" class="btn-ghost fx-toggle is-active" type="button" aria-pressed="true"
-              title="Flood Zones on — rings show where water has reached alert or flood level">
-              <span class="fx-dot" aria-hidden="true"></span>Flood Zones
-            </button>
-            <button id="rainFxBtn" class="btn-ghost fx-toggle is-active" type="button" aria-pressed="true"
-              title="Rain Effect on — rain streaks follow the latest 24-hour rainfall">
-              <span class="fx-dot" aria-hidden="true"></span>Rain Effect
-            </button>
-            <button id="mapResetBtn" class="btn-ghost" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 12a9 9 0 1 0 3-6.7" />
-                <path d="M3 4v5h5" />
-              </svg>
-              Reset Sri Lanka
-            </button>
-          </div>
-        </div>
-
-        <div class="map-shell">
-          <div id="map" role="application" aria-label="Interactive map of Sri Lankan river gauges"></div>
-          <canvas id="rainFxCanvas" class="rain-fx" aria-hidden="true"></canvas>
-          <div class="map-topline" aria-hidden="true">
-            <span class="map-live"><i></i> <span id="mapBasemapBadge">Live 3D map · no login needed</span></span>
-          </div>
-          <div class="map-legend" aria-label="Map legend">
-            <span title="Normal — Safe level"><i class="legend-dot is-normal"></i>Normal</span>
-            <span title="Alert — Water rising, stay watchful"><i class="legend-dot is-alert"></i>Alert</span>
-            <span title="Minor Flood — Low areas may flood"><i class="legend-dot is-minor"></i>Minor Flood</span>
-            <span title="Major Flood — High flood danger"><i class="legend-dot is-major"></i>Major Flood</span>
-            <span title="No Live Update — waiting for a new reading"><i class="legend-dot is-unknown"></i>No Live
-              Update</span>
-            <span title="Reservoir water is overflowing the spillway"><i class="legend-dot is-res-spill"></i>Reservoir
-              overflowing</span>
-            <span title="Reservoir is releasing water through gates or outlets"><i
-                class="legend-dot is-res-release"></i>Releasing water</span>
-          </div>
-          <div id="mapFallback" class="map-fallback" hidden>
-            <p><b>Map could not start.</b> WebGL is unavailable in this browser. Station cards and charts still work.
-            </p>
-          </div>
-        </div>
-      </article>
-
-      <article class="panel chart-panel">
+    <!-- Chapter 03 — Rivers -->
+    <section id="chapter-rivers" class="chapter shell rivers" data-chapter="03" data-reveal
+      aria-label="River flow outlook">
+      <article class="panel chart-panel" data-reveal>
         <div class="panel-head">
           <div class="min-w-0">
             <h2 class="panel-title" id="chart-title">7-Day River Flow Outlook</h2>
@@ -388,8 +504,9 @@
       </article>
     </section>
 
-    <!-- Reservoir releases -->
-    <section class="shell reservoir-section" aria-labelledby="reservoir-title">
+    <!-- Chapter 04 — Reservoirs -->
+    <section id="reservoir-section" class="chapter shell reservoir-section" aria-labelledby="reservoir-title"
+      data-chapter="04" data-reveal>
       <div class="panel reservoir-panel">
         <div class="panel-head reservoir-head">
           <div class="reservoir-heading">
@@ -458,8 +575,8 @@
       </div>
     </section>
 
-    <!-- Station cards -->
-    <section class="shell stations-section" aria-labelledby="stations-title">
+    <!-- Chapter 05 — Alerts -->
+    <section class="chapter shell stations-section" aria-labelledby="stations-title" data-chapter="05" data-reveal>
       <div class="results-head">
         <div>
           <h2 class="panel-title" id="stations-title">Water Level Stations <span class="title-si" lang="si">මිනුම්
@@ -474,7 +591,7 @@
     </section>
 
     <!-- Data rules -->
-    <section id="data-rules" class="shell data-rules">
+    <section id="data-rules" class="shell data-rules" data-chapter="06" data-reveal>
       <div class="panel rules-panel">
         <div class="rules-head">
           <h2 class="panel-title">Where the numbers come from <span class="title-si" lang="si">විනිවිදභාවය</span></h2>
@@ -516,7 +633,7 @@
     </section>
 
     <!-- Data accuracy note -->
-    <section class="shell accuracy-note" aria-labelledby="accuracy-title">
+    <section class="shell accuracy-note" aria-labelledby="accuracy-title" data-reveal>
       <span class="accuracy-mark" aria-hidden="true">i</span>
       <div class="accuracy-body">
         <h2 class="accuracy-title" id="accuracy-title">Please note</h2>
